@@ -31,6 +31,13 @@ echo "ok: winemac.so exports macdrv_functions"
 echo "== winemetal module"
 [ -f "$WINE/lib/wine/x86_64-windows/winemetal.dll" ] || fail "winemetal.dll missing (0015 patch not applied?)"
 
+if [ "${FLAVOR:-}" = "devel" ] && [ "${WINE_VERSION:-}" = "11.23" ]; then
+  echo "== Wine 11.23 compatibility tier"
+  [ -f "$WINE/lib/wine/x86_64-windows/wdfldr.sys" ] \
+    || fail "wdfldr.sys missing (1001-1003 or 1006 not applied)"
+  echo "ok: wdfldr.sys present"
+fi
+
 if [ "$DXMT_VERSION" != "none" ]; then
   echo "== DXMT $DXMT_VERSION"
   D3D11="$WINE/lib/wine/x86_64-windows/d3d11.dll"
