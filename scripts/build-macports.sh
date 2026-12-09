@@ -26,7 +26,9 @@ echo "== staging runtime files"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/share"
 
-CONTENTS="$("$PORT_BIN" -q contents "$PORT")"
+# `port contents` prints a "Port <name> contains:" header and indents every
+# path with two spaces; strip both before matching.
+CONTENTS="$("$PORT_BIN" -q contents "$PORT" | sed -e 's/^[[:space:]]*//' -e '/^\/opt\/local\//!d')"
 COUNT=0
 while IFS= read -r file; do
   [ -n "$file" ] || continue
