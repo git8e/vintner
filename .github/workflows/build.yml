@@ -166,8 +166,35 @@ jobs:
         if: steps.out-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
+          # The cache stores /opt/local only. The macports user is a directory
+          # service entry and is not part of it, so a restored prefix still
+          # needs the account before `port sync` can chown anything to it.
+          ensure_macports_account() {
+            if id -u macports >/dev/null 2>&1 && dscl . -read /Groups/macports >/dev/null 2>&1; then
+              return 0
+            fi
+            echo "Creating missing macports user/group"
+            uid=2000
+            while dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$uid" || \
+                  dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$uid"; do
+              uid=$((uid + 1))
+            done
+            sudo dscl . -create /Groups/macports
+            sudo dscl . -create /Groups/macports PrimaryGroupID "$uid"
+            sudo dscl . -create /Groups/macports RealName "MacPorts"
+            sudo dscl . -create /Users/macports
+            sudo dscl . -create /Users/macports UserShell /bin/sh
+            sudo dscl . -create /Users/macports RealName "MacPorts"
+            sudo dscl . -create /Users/macports UniqueID "$uid"
+            sudo dscl . -create /Users/macports PrimaryGroupID "$uid"
+            sudo dscl . -create /Users/macports NFSHomeDirectory /opt/local/var/macports/home
+            sudo dscl . -create /Users/macports IsHidden 1
+            sudo mkdir -p /opt/local/var/macports/home
+            sudo chown macports:macports /opt/local/var/macports/home
+          }
           if [ -x /opt/local/bin/port ]; then
             echo "MacPorts restored from cache"
+            ensure_macports_account
             /opt/local/bin/port version
             exit 0
           fi
@@ -180,6 +207,7 @@ jobs:
           curl -fL --retry 3 -o "$RUNNER_TEMP/$PKG" \
             "https://github.com/macports/macports-base/releases/download/v${MACPORTS_VERSION}/${PKG}"
           sudo installer -pkg "$RUNNER_TEMP/$PKG" -target /
+          ensure_macports_account
           echo "/opt/local/bin" >> "$GITHUB_PATH"
           echo "/opt/local/sbin" >> "$GITHUB_PATH"
 
