@@ -1,0 +1,6 @@
+.DS_Store
+out/
+build/
+stage/
+*.tar.xz
+*.tar.xz.sha256

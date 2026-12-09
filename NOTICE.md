@@ -1,0 +1,61 @@
+# Sources and licenses
+
+## This project's scripts
+
+`scripts/*.sh` and the workflow are build scripts written for this project and
+provided as-is.
+
+## Wine
+
+- Source: WineHQ (`wine-mirror/wine`), compiled through Gcenx's MacPorts recipe
+  or CodeWeavers' published source drop.
+- License: LGPL-2.1-or-later (some components are MIT/BSD). Release artifacts
+  contain Wine binaries, so redistribution must follow the LGPL: include the
+  license text and a way to obtain the sources. Keep the version and source URL
+  in the release notes; for strict compliance, attach `COPYING` to the release.
+- This repository does not distribute Wine sources, only compiled artifacts.
+
+## DXMT
+
+- Source: <https://github.com/3Shain/dxmt>
+- License: MIT through 0.80; LGPL-2.1-or-later from 0.81.
+- Artifacts bundle `d3d10core.dll`, `d3d11.dll`, `dxgi.dll`, `nvngx.dll`,
+  `winemetal.dll` and `x86_64-unix/winemetal.so`.
+- DXMT 0.81 PE files carry no Authenticode signature.
+
+## Patches
+
+`scripts/patches/0014-*.diff` and `0015-*.diff` are byte-for-byte copies from
+[`riverfog7/macports-wine`](https://github.com/riverfog7/macports-wine)
+(`emulators/wine-stable/files/`), originally from CodeWeavers' CrossOver patches
+(hack 22435) ported to WineHQ 11.x. Wine patches are distributed under Wine's
+LGPL terms.
+
+## Gcenx MacPorts recipe
+
+Cloned at build time from <https://github.com/Gcenx/macports-wine>; nothing is
+copied into this repository. The recipe states no license. It is used as a
+build input only and is not redistributed.
+
+## CodeWeavers source drop
+
+- Download: `https://media.codeweavers.com/pub/crossover/source/`
+- `sources/wine` inside the drop is Wine source (LGPL); its build output may be
+  redistributed.
+- **The CrossOver.app binary is not part of the source drop and must not be
+  redistributed.** The `crossover` flavor produces a Wine runtime only.
+- Confirm CodeWeavers' source-drop terms before republishing a `crossover`
+  artifact.
+
+## GStreamer
+
+Artifacts do **not** include GStreamer.framework; `winegstreamer.so` keeps its
+reference to `/Library/Frameworks/GStreamer.framework`. The consuming app
+installs that framework (LGPL); standalone use requires GStreamer 1.28.x.
+
+## Other runtime libraries
+
+`wine/lib` contains gnutls, freetype, SDL2, libpcap, libinotify, the Vulkan
+loader, MoltenVK and others from MacPorts, each under its own license
+(LGPL/BSD/MIT/zlib and similar). Include the corresponding license texts when
+redistributing.

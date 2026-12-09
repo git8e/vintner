@@ -1,0 +1,332 @@
+name: Vintner build
+
+# Produces ready-to-use x86_64 macOS Wine runtimes from upstream WineHQ
+# sources, with the DXMT patches and a DXMT release baked in.
+#
+# Caching has four layers (see docs/CACHING.md):
+#   0. release already published  -> whole job is skipped
+#   1. packaged tree cache hit    -> no compile, no MacPorts, ~2 min
+#   2. wine stage cache hit       -> no compile, only package + verify
+#   3. MacPorts prefix cache hit  -> compile Wine only, not its dependencies
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Wine flavor'
+        type: choice
+        options: [devel, staging, stable, crossover]
+        default: devel
+      dxmt:
+        description: 'DXMT: auto = latest release, none = Wine builtins'
+        type: choice
+        options: [auto, '0.81', '0.80', none]
+        default: auto
+      gstreamer:
+        description: 'Build winegstreamer (media playback)'
+        type: boolean
+        default: true
+      force:
+        description: 'Rebuild even if the release already exists'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish a GitHub release'
+        type: boolean
+        default: true
+      runner:
+        description: 'Intel runner label'
+        type: choice
+        options: [macos-15-intel, macos-26-intel]
+        default: macos-15-intel
+      overlay_ref:
+        description: 'Gcenx/macports-wine commit or branch (empty = default branch)'
+        type: string
+        default: ''
+      crossover_version:
+        description: 'CrossOver source drop version (crossover flavor only)'
+        type: string
+        default: '26.3.0'
+  schedule:
+    # Weekly: picks up new Wine/DXMT releases automatically. Does nothing when
+    # the matching release already exists.
+    - cron: '0 4 * * 1'
+
+concurrency:
+  group: wine-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  PACKAGE_VERSION: '1'
+  MACPORTS_VERSION: '2.12.7'
+  OVERLAY_REPO: 'https://github.com/Gcenx/macports-wine.git'
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      wine_version: ${{ steps.resolve.outputs.wine_version }}
+      portfile_sha: ${{ steps.resolve.outputs.portfile_sha }}
+      dxmt_version: ${{ steps.resolve.outputs.dxmt_version }}
+      dxmt_url: ${{ steps.resolve.outputs.dxmt_url }}
+      dxmt_sha256: ${{ steps.resolve.outputs.dxmt_sha256 }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      should_build: ${{ steps.resolve.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve target versions
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FLAVOR: ${{ inputs.flavor || 'devel' }}
+          DXMT: ${{ inputs.dxmt || 'auto' }}
+          OVERLAY_REF: ${{ inputs.overlay_ref }}
+          FORCE: ${{ inputs.force || 'false' }}
+          CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
+        run: bash scripts/resolve.sh
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.should_build == 'true'
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 360
+    env:
+      FLAVOR: ${{ inputs.flavor || 'devel' }}
+      # On schedule there are no inputs; both flags default to true.
+      GSTREAMER: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.gstreamer) || 'true' }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.publish) || 'true' }}
+      WINE_VERSION: ${{ needs.resolve.outputs.wine_version }}
+      DXMT_VERSION: ${{ needs.resolve.outputs.dxmt_version }}
+      DXMT_URL: ${{ needs.resolve.outputs.dxmt_url }}
+      DXMT_SHA256: ${{ needs.resolve.outputs.dxmt_sha256 }}
+      OVERLAY_REF: ${{ inputs.overlay_ref }}
+      CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
+      RUNNER_LABEL: ${{ inputs.runner || 'macos-15-intel' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect macOS version
+        id: osver
+        run: echo "major=$(sw_vers -productVersion | cut -d. -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hash patches
+        id: patchhash
+        run: |
+          set -euo pipefail
+          echo "sha=$(shasum -a 256 scripts/patches/*.diff | shasum -a 256 | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      # Layer 1: the exact packaged tree for this wine+dxmt+patches combination.
+      - name: Restore packaged tree cache
+        id: out-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/out
+          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
+
+      - name: Free disk space
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          df -h /
+          # Only the Command Line Tools SDK is needed; the preinstalled Xcode
+          # is 15-30 GB and does not fit next to a Wine build on a 14 GB disk.
+          sudo xcodebuild -license accept || true
+          sudo xcode-select -s /Library/Developer/CommandLineTools || true
+          sudo rm -rf /Applications/Xcode*.app || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
+          rm -rf "$HOME/Library/Developer/CoreSimulator/Caches/"* || true
+          df -h /
+
+      # Cache action restores as the runner user, so the prefix must be
+      # writable before the (possibly cached) tree is unpacked.
+      - name: Prepare writable MacPorts prefix
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /opt/local
+          sudo chown -R "$(id -un):staff" /opt/local
+
+      - name: Restore MacPorts cache
+        id: deps-cache
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/local
+          key: macports-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ env.GSTREAMER }}-v1
+          restore-keys: |
+            macports-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ env.GSTREAMER }}-
+
+      - name: Install MacPorts
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ -x /opt/local/bin/port ]; then
+            echo "MacPorts restored from cache"
+            /opt/local/bin/port version
+            exit 0
+          fi
+          MACOS_MAJOR="${{ steps.osver.outputs.major }}"
+          case "$MACOS_MAJOR" in
+            15) PKG="MacPorts-${MACPORTS_VERSION}-15-Sequoia.pkg" ;;
+            26) PKG="MacPorts-${MACPORTS_VERSION}-26-Tahoe.pkg" ;;
+            *)  echo "Unsupported macOS major: $MACOS_MAJOR"; exit 1 ;;
+          esac
+          curl -fL --retry 3 -o "$RUNNER_TEMP/$PKG" \
+            "https://github.com/macports/macports-base/releases/download/v${MACPORTS_VERSION}/${PKG}"
+          sudo installer -pkg "$RUNNER_TEMP/$PKG" -target /
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+
+      # Layer 2: a wine install tree built earlier from the same sources.
+      - name: Restore wine stage cache
+        id: stage-cache
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/stage
+          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ steps.patchhash.outputs.sha }}
+
+      - name: Prepare overlay
+        id: overlay
+        if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ "$FLAVOR" = "crossover" ]; then
+            echo "sha=crossover-${CROSSOVER_VERSION}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash scripts/prepare-overlay.sh "$RUNNER_TEMP/macports-wine"
+          echo "sha=$(git -C "$RUNNER_TEMP/macports-wine" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          sudo sed -i '' '/^file:\/\/.*\/macports-wine$/d' /opt/local/etc/macports/sources.conf
+          echo "file://$RUNNER_TEMP/macports-wine" | sudo tee -a /opt/local/etc/macports/sources.conf
+          sudo /opt/local/bin/port -q sync
+
+      # Layer 3: dependencies are cached, so normally only Wine compiles here.
+      - name: Build Wine
+        if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ "$FLAVOR" = "crossover" ]; then
+            bash scripts/build-crossover.sh "$RUNNER_TEMP/cx-work" "$RUNNER_TEMP/stage"
+          else
+            case "$FLAVOR" in
+              devel)   PORT=wine-devel ;;
+              staging) PORT=wine-staging ;;
+              stable)  PORT=wine-stable ;;
+            esac
+            bash scripts/build-macports.sh "$PORT" "$RUNNER_TEMP/stage"
+          fi
+
+      - name: Package runtime
+        if: steps.out-cache.outputs.cache-hit != 'true'
+        env:
+          OVERLAY_SHA: ${{ steps.overlay.outputs.sha || 'unknown' }}
+        run: bash scripts/package.sh "$RUNNER_TEMP/stage" "$RUNNER_TEMP/out"
+
+      - name: Verify runtime
+        id: verify
+        run: bash scripts/verify.sh "$RUNNER_TEMP/out"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.resolve.outputs.tag }}
+          path: |
+            ${{ runner.temp }}/out/*.tar.xz
+            ${{ runner.temp }}/out/*.sha256
+            ${{ runner.temp }}/out/manifest-entry.json
+            ${{ runner.temp }}/out/build-info.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.resolve.outputs.tag }}"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Wine ${WINE_VERSION} (${FLAVOR}) for macOS x86_64."
+            echo
+            echo "- Patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
+            echo "- DXMT: ${DXMT_VERSION}"
+            echo "- Built from WineHQ sources with the Gcenx MacPorts recipe."
+            echo
+            echo '```'
+            echo "tar -xf ${TAG}.tar.xz"
+            echo "WINEPREFIX=\$HOME/.wine-test ./wine/bin/wine --version"
+            echo '```'
+            echo
+            echo "See \`wine/share/wine/build-info.json\` inside the archive for the exact provenance."
+            echo
+            echo "\`manifest-entry.json\` is a ready-to-paste entry for a launcher's \`wine-runtimes.json\`."
+          } > "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG"
+            gh release upload "$TAG" \
+              --clobber \
+              "$RUNNER_TEMP"/out/*.tar.xz \
+              "$RUNNER_TEMP"/out/*.sha256 \
+              "$RUNNER_TEMP"/out/manifest-entry.json
+            gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" \
+              --title "$TAG" \
+              --notes-file "$NOTES" \
+              "$RUNNER_TEMP"/out/*.tar.xz \
+              "$RUNNER_TEMP"/out/*.sha256 \
+              "$RUNNER_TEMP"/out/manifest-entry.json
+          fi
+
+      - name: Save packaged tree cache
+        if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/out
+          key: ${{ steps.out-cache.outputs.cache-primary-key }}
+
+      - name: Save wine stage cache
+        if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/stage
+          key: ${{ steps.stage-cache.outputs.cache-primary-key }}
+
+      # Keep the MacPorts cache small and consistent: wine and the GStreamer
+      # framework live outside /opt/local (or are rebuilt from the cached
+      # distfile), so they must not stay registered in the cached registry.
+      - name: Trim MacPorts state
+        if: always() && steps.out-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ -x /opt/local/bin/port ]; then
+            case "$FLAVOR" in
+              devel)   PORT=wine-devel ;;
+              staging) PORT=wine-staging ;;
+              stable)  PORT=wine-stable ;;
+              *)       PORT="" ;;
+            esac
+            if [ -n "$PORT" ]; then
+              sudo /opt/local/bin/port uninstall "$PORT" || true
+            fi
+            if [ "$GSTREAMER" = "true" ]; then
+              sudo /opt/local/bin/port uninstall gstreamer.framework || true
+            fi
+            sudo rm -rf /opt/local/var/macports/build/* || true
+            sudo chmod -R a+rX /opt/local || true
+          fi
+
+      - name: Save MacPorts cache
+        if: always() && steps.out-cache.outputs.cache-hit != 'true' && steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/local
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}

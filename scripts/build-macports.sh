@@ -1,0 +1,58 @@
+#!/bin/bash
+# Install a Wine port through MacPorts, then stage only the files that make up
+# the runtime (bin/, lib/wine/, share/wine/).
+#
+# Usage: build-macports.sh <port-name> <stage-dir>
+# Env:   GSTREAMER=true|false (default true)
+set -euo pipefail
+
+PORT="${1:?usage: build-macports.sh <port-name> <stage-dir>}"
+STAGE="${2:?usage: build-macports.sh <port-name> <stage-dir>}"
+PORT_BIN="${PORT_BIN:-/opt/local/bin/port}"
+GSTREAMER="${GSTREAMER:-true}"
+
+if [ "$GSTREAMER" = "true" ]; then
+  echo "== installing $PORT +gstreamer"
+  # wine-stable / wine-staging / wine-devel conflict with each other.
+  sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
+  sudo "$PORT_BIN" install "$PORT" +gstreamer
+else
+  echo "== installing $PORT"
+  sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
+  sudo "$PORT_BIN" install "$PORT"
+fi
+
+echo "== staging runtime files"
+rm -rf "$STAGE"
+mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/share"
+
+CONTENTS="$("$PORT_BIN" -q contents "$PORT")"
+COUNT=0
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  case "$file" in
+    /opt/local/bin/* | /opt/local/lib/wine/* | /opt/local/share/wine/*) ;;
+    *) continue ;;
+  esac
+  rel="${file#/opt/local/}"
+  mkdir -p "$STAGE/$(dirname "$rel")"
+  cp -a "$file" "$STAGE/$rel"
+  COUNT=$((COUNT + 1))
+done <<< "$CONTENTS"
+echo "staged $COUNT files"
+
+# wine-mono / wine-gecko are separate MacPorts ports (the Portfile depends on
+# them with port:) so they are not part of `port contents wine-*`.
+for bundle in mono gecko; do
+  if [ -d "/opt/local/share/wine/$bundle" ]; then
+    mkdir -p "$STAGE/share/wine"
+    cp -a "/opt/local/share/wine/$bundle" "$STAGE/share/wine/"
+  fi
+done
+
+# share/vulkan is deliberately not staged: the MoltenVK ICD manifests point at
+# /opt/local/lib and the resulting runtime must not depend on MacPorts paths.
+# DXMT talks to Metal directly and does not need a Vulkan ICD.
+
+test -x "$STAGE/bin/wine" || { echo "staging failed: bin/wine missing" >&2; exit 1; }
+test -d "$STAGE/lib/wine" || { echo "staging failed: lib/wine missing" >&2; exit 1; }

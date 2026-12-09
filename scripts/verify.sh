@@ -1,0 +1,109 @@
+#!/bin/bash
+# Sanity-check a packaged runtime before it is uploaded or published.
+#
+# Usage: verify.sh <out-dir>
+# Env:   DXMT_VERSION (none to skip the DXMT checks)
+set -euo pipefail
+
+OUT="${1:?usage: verify.sh <out-dir>}"
+DXMT_VERSION="${DXMT_VERSION:-none}"
+WINE="$OUT/wine"
+
+fail() { echo "verify: $*" >&2; exit 1; }
+
+echo "== layout"
+[ -x "$WINE/bin/wine" ] || fail "bin/wine missing"
+[ -f "$WINE/bin/wineserver" ] || fail "bin/wineserver missing"
+[ -d "$WINE/lib/wine/x86_64-unix" ] || fail "lib/wine/x86_64-unix missing"
+[ -d "$WINE/lib/wine/x86_64-windows" ] || fail "lib/wine/x86_64-windows missing"
+[ -f "$WINE/share/wine/build-info.json" ] || fail "build-info.json missing"
+
+echo "== macdrv_functions export"
+MACDRV="$WINE/lib/wine/x86_64-unix/winemac.so"
+[ -f "$MACDRV" ] || fail "winemac.so missing"
+if ! dyld_info -exports "$MACDRV" 2>/dev/null | grep -q "_macdrv_functions"; then
+  if ! nm -gU "$MACDRV" 2>/dev/null | grep -q "_macdrv_functions"; then
+    fail "winemac.so does not export macdrv_functions (DXMT cannot work)"
+  fi
+fi
+echo "ok: winemac.so exports macdrv_functions"
+
+echo "== winemetal module"
+[ -f "$WINE/lib/wine/x86_64-windows/winemetal.dll" ] || fail "winemetal.dll missing (0015 patch not applied?)"
+
+if [ "$DXMT_VERSION" != "none" ]; then
+  echo "== DXMT $DXMT_VERSION"
+  D3D11="$WINE/lib/wine/x86_64-windows/d3d11.dll"
+  WM="$WINE/lib/wine/x86_64-windows/winemetal.dll"
+  WMSO="$WINE/lib/wine/x86_64-unix/winemetal.so"
+  [ -f "$D3D11" ] || fail "d3d11.dll missing"
+  [ -f "$WINE/lib/wine/x86_64-windows/dxgi.dll" ] || fail "dxgi.dll missing"
+  [ -f "$WMSO" ] || fail "winemetal.so missing"
+  file -b "$WMSO" | grep -q "Mach-O" || fail "winemetal.so is not a Mach-O library"
+  grep -aq "DXMT" "$D3D11" || fail "d3d11.dll does not look like DXMT"
+  # The Wine stub is a few hundred bytes; DXMT's bridge is ~70 KB.
+  SIZE="$(stat -f%z "$WM")"
+  [ "$SIZE" -gt 40000 ] || fail "winemetal.dll still looks like the Wine stub ($SIZE bytes)"
+  echo "ok: DXMT d3d11.dll + dxgi.dll + winemetal.dll/.so baked in"
+fi
+
+echo "== no host-local dylib references"
+HOSTDEPS="$OUT/host-deps.txt"
+: > "$HOSTDEPS"
+while IFS= read -r f; do
+  file -b "$f" 2>/dev/null | grep -q "Mach-O" || continue
+  otool -L "$f" | tail -n +2 | awk '{print $1}' \
+    | grep -E '^(/opt/local|/usr/local)/' >> "$HOSTDEPS" || true
+done < <(find "$WINE/bin" "$WINE/lib" -type f)
+if [ -s "$HOSTDEPS" ]; then
+  sort -u "$HOSTDEPS" >&2
+  fail "runtime references host-only paths"
+fi
+echo "ok: no /opt/local or /usr/local references"
+
+echo "== no absolute symlinks"
+BADLINKS="$(find "$WINE" -type l -exec sh -c 'for link do target=$(readlink "$link"); case "$target" in /opt/local/*|/usr/local/*) echo "$link -> $target";; esac; done' sh {} +)"
+if [ -n "$BADLINKS" ]; then
+  echo "$BADLINKS" >&2
+  fail "runtime contains symlinks pointing at host paths"
+fi
+echo "ok: symlinks are relative"
+
+echo "== wine --version"
+PREFIX_DIR="$OUT/.verify-prefix"
+rm -rf "$PREFIX_DIR"
+VERSION_OUT="$(WINEPREFIX="$PREFIX_DIR" WINEDEBUG=-all "$WINE/bin/wine" --version 2>&1)" \
+  || fail "wine --version failed: $VERSION_OUT"
+rm -rf "$PREFIX_DIR"
+echo "ok: $VERSION_OUT"
+case "$VERSION_OUT" in
+  wine-* | Wine\ version*) ;;
+  *) fail "unexpected version output: $VERSION_OUT" ;;
+esac
+
+echo "== archive"
+ARCHIVE="$(ls "$OUT"/*.tar.xz 2>/dev/null | head -1)"
+[ -n "$ARCHIVE" ] || fail "no .tar.xz produced"
+[ -f "$ARCHIVE.sha256" ] || fail "sha256 sidecar missing"
+( cd "$OUT" && shasum -a 256 -c "$(basename "$ARCHIVE").sha256" )
+tar -tf "$ARCHIVE" | grep -qx "wine/bin/wine" || fail "archive does not contain wine/bin/wine"
+
+echo "== manifest entry"
+ENTRY="$OUT/manifest-entry.json"
+[ -f "$ENTRY" ] || fail "manifest-entry.json missing"
+python3 - "$ENTRY" "$(basename "$ARCHIVE")" <<'PY' || fail "manifest-entry.json is inconsistent"
+import json
+import sys
+
+path, archive_name = sys.argv[1:3]
+entry = json.load(open(path, encoding="utf-8"))
+assert entry["sha256"], "sha256 must not be empty"
+assert entry["remoteURL"].endswith("/" + archive_name), entry["remoteURL"]
+assert entry["archive"]["winePathInArchive"] == "wine"
+assert entry["id"] and entry["track"] and entry["version"]
+PY
+SIDECAR_SHA="$(awk '{print $1}' "$ARCHIVE.sha256")"
+ENTRY_SHA="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1], encoding="utf-8"))["sha256"])' "$ENTRY")"
+[ "$SIDECAR_SHA" = "$ENTRY_SHA" ] || fail "manifest sha256 does not match the archive"
+
+echo "verify: all checks passed"
