@@ -182,6 +182,23 @@ while IFS= read -r f; do
 done < <(find "$WINE/bin" "$WINE/lib" -type f)
 xattr -cr "$WINE" 2>/dev/null || true
 
+PATCHES=(
+  "0014-winemac-DXMT-export.diff"
+  "0015-winemetal-new-stub.diff"
+)
+if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
+  PATCHES+=(
+    "1000-ntdll-CW-HACK-18947.diff"
+    "1001-wdfldr-Add-stub-dll.patch"
+    "1002-wdfldr-Semi-implement-WdfVersionBind.patch"
+    "1003-wdfldr-Populate-function-table.patch"
+    "1004-ntdll-Stop-unwinding-on-access-violation.patch"
+    "1005-hoyoprotect-service-and-device-stubs.patch"
+    "1006-configure-wdfldr.patch"
+  )
+fi
+PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"
+
 cat > "$WINE/share/wine/build-info.json" <<EOF
 {
   "schema": 1,
@@ -192,8 +209,7 @@ cat > "$WINE/share/wine/build-info.json" <<EOF
   "overlay": "${OVERLAY_SHA}",
   "runner": "${RUNNER_LABEL}",
   "patches": [
-    "0014-winemac-DXMT-export.diff",
-    "0015-winemetal-new-stub.diff"
+${PATCH_JSON}
   ],
   "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }

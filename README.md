@@ -77,7 +77,9 @@ the work into four layers, and any hit skips everything below it:
 
 Keys, invalidation rules and runner permissions are described in
 [docs/CACHING.md](docs/CACHING.md). Build and packaging details, runner limits
-and troubleshooting are in [docs/BUILD.md](docs/BUILD.md).
+and troubleshooting are in [docs/BUILD.md](docs/BUILD.md). Patch provenance,
+including the verified Wine 11.23 compatibility tier, is documented in
+[docs/PATCHES.md](docs/PATCHES.md).
 
 ## Consuming a release
 

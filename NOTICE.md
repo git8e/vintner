@@ -31,6 +31,17 @@ provided as-is.
 (hack 22435) ported to WineHQ 11.x. Wine patches are distributed under Wine's
 LGPL terms.
 
+The Wine 11.23 compatibility tier in `scripts/patches/11.23/` comes from:
+
+- `1000`: CodeWeavers CrossOver 26.3.0 source drop (LGPL-2.1-or-later);
+- `1001`-`1004`: Dawn Wine `dwproton-11.0-4`
+  (<https://dawn.wine/dawn-winery/dwproton>), Wine patches under
+  LGPL-2.1-or-later;
+- `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
+  (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later);
+- `1006`: written for this project to enable the new `wdfldr.sys` module in
+  the generated `configure` script.
+
 ## Gcenx MacPorts recipe
 
 Cloned at build time from <https://github.com/Gcenx/macports-wine>; nothing is

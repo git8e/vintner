@@ -119,7 +119,8 @@ jobs:
         id: patchhash
         run: |
           set -euo pipefail
-          echo "sha=$(shasum -a 256 scripts/patches/*.diff | shasum -a 256 | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          sha="$(find scripts/patches -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | awk '{print $1}')"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Layer 1: the exact packaged tree for this wine+dxmt+patches combination.
       - name: Restore packaged tree cache
@@ -284,7 +285,10 @@ jobs:
           {
             echo "Wine ${WINE_VERSION} (${FLAVOR}) for macOS x86_64."
             echo
-            echo "- Patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
+            echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
+            if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
+              echo "- Compatibility tier: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs"
+            fi
             echo "- DXMT: ${DXMT_VERSION}"
             echo "- Built from WineHQ sources with the Gcenx MacPorts recipe."
             echo

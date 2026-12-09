@@ -1,0 +1,219 @@
+diff --git a/dlls/kernelbase/file.c b/dlls/kernelbase/file.c
+index 9b66cec..3f8bf35 100644
+--- a/dlls/kernelbase/file.c
++++ b/dlls/kernelbase/file.c
+@@ -68,6 +68,55 @@ const WCHAR windows_dir[] = L"C:\\windows";
+ const WCHAR system_dir[] = L"C:\\windows\\system32";
+ 
+ static BOOL oem_file_apis;
++static HANDLE hoyo_protect_handles[16];
++
++static BOOL contains_string_i( const WCHAR *str, const WCHAR *needle )
++{
++    SIZE_T needle_len;
++
++    if (!str || !needle) return FALSE;
++    needle_len = wcslen( needle );
++    if (!needle_len) return TRUE;
++
++    for (; *str; str++)
++        if (!wcsnicmp( str, needle, needle_len )) return TRUE;
++
++    return FALSE;
++}
++
++static BOOL is_hoyo_protect_device_path( const WCHAR *path )
++{
++    return contains_string_i( path, L"HoYoProtect" );
++}
++
++static void remember_hoyo_protect_handle( HANDLE handle )
++{
++    unsigned int i;
++
++    if (!handle || handle == INVALID_HANDLE_VALUE) return;
++
++    for (i = 0; i < ARRAY_SIZE( hoyo_protect_handles ); i++)
++    {
++        if (hoyo_protect_handles[i] == handle) return;
++        if (!hoyo_protect_handles[i])
++        {
++            hoyo_protect_handles[i] = handle;
++            return;
++        }
++    }
++}
++
++static BOOL is_hoyo_protect_handle( HANDLE handle )
++{
++    unsigned int i;
++
++    if (!handle || handle == INVALID_HANDLE_VALUE) return FALSE;
++
++    for (i = 0; i < ARRAY_SIZE( hoyo_protect_handles ); i++)
++        if (hoyo_protect_handles[i] == handle) return TRUE;
++
++    return FALSE;
++}
+ 
+ 
+ static void WINAPI read_write_apc( void *apc_user, PIO_STATUS_BLOCK io, ULONG reserved )
+@@ -832,6 +881,19 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileW( LPCWSTR filename, DWORD access, DWO
+            (sharing & FILE_SHARE_DELETE) ? "FILE_SHARE_DELETE " : "",
+            creation, attributes);
+ 
++    if (is_hoyo_protect_device_path( filename ))
++    {
++        ret = CreateFileW( L"NUL", GENERIC_READ | GENERIC_WRITE,
++                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0 );
++        if (ret == INVALID_HANDLE_VALUE) return ret;
++
++        remember_hoyo_protect_handle( ret );
++        FIXME( "returning fake HoYoProtect device handle %p for %s\n", ret, debugstr_w(filename) );
++        SetLastError( ERROR_SUCCESS );
++        return ret;
++    }
++
+     if ((GetVersion() & 0x80000000) && !wcsncmp( filename, L"\\\\.\\", 4 ) &&
+         !RtlIsDosDeviceName_U( filename + 4 ) &&
+         wcsnicmp( filename + 4, L"PIPE\\", 5 ) &&
+@@ -4375,6 +4437,20 @@ BOOL WINAPI DECLSPEC_HOTPATCH DeviceIoControl( HANDLE handle, DWORD code, void *
+     TRACE( "(%p,%lx,%p,%ld,%p,%ld,%p,%p)\n",
+            handle, code, in_buff, in_count, out_buff, out_count, returned, overlapped );
+ 
++    if (is_hoyo_protect_handle( handle ))
++    {
++        FIXME( "faking HoYoProtect DeviceIoControl %lx, in %ld, out %ld\n", code, in_count, out_count );
++        if (out_buff && out_count) memset( out_buff, 0, out_count );
++        if (returned) *returned = 0;
++        if (overlapped)
++        {
++            overlapped->Internal = STATUS_SUCCESS;
++            overlapped->InternalHigh = 0;
++            if (overlapped->hEvent) SetEvent( overlapped->hEvent );
++        }
++        return TRUE;
++    }
++
+     if (overlapped)
+     {
+         piosb = (IO_STATUS_BLOCK *)overlapped;
+diff --git a/dlls/ntdll/unix/system.c b/dlls/ntdll/unix/system.c
+index cf2883f..a2b2957 100644
+--- a/dlls/ntdll/unix/system.c
++++ b/dlls/ntdll/unix/system.c
+@@ -4686,8 +4686,32 @@ NTSTATUS WINAPI NtPowerInformation( POWER_INFORMATION_LEVEL level, void *input,
+ /******************************************************************************
+  *              NtLoadDriver  (NTDLL.@)
+  */
++static BOOL is_hoyo_protect_service( const UNICODE_STRING *name )
++{
++    static const WCHAR hoyo_protectW[] = {'H','o','Y','o','P','r','o','t','e','c','t',0};
++    unsigned int i, j, len, needle_len = ARRAY_SIZE( hoyo_protectW ) - 1;
++
++    if (!name || !name->Buffer) return FALSE;
++    len = name->Length / sizeof(WCHAR);
++    if (len < needle_len) return FALSE;
++
++    for (i = 0; i <= len - needle_len; i++)
++    {
++        for (j = 0; j < needle_len; j++)
++            if (name->Buffer[i + j] != hoyo_protectW[j]) break;
++        if (j == needle_len) return TRUE;
++    }
++    return FALSE;
++}
++
+ NTSTATUS WINAPI NtLoadDriver( const UNICODE_STRING *name )
+ {
++    if (is_hoyo_protect_service( name ))
++    {
++        FIXME( "(%s), pretending to load unsupported HoYoProtect driver.\n", debugstr_us(name) );
++        return STATUS_SUCCESS;
++    }
++
+     FIXME( "(%s), stub!\n", debugstr_us(name) );
+     return STATUS_NOT_IMPLEMENTED;
+ }
+diff --git a/dlls/ntoskrnl.exe/ntoskrnl.c b/dlls/ntoskrnl.exe/ntoskrnl.c
+index 59ea7e2..9394f0b 100644
+--- a/dlls/ntoskrnl.exe/ntoskrnl.c
++++ b/dlls/ntoskrnl.exe/ntoskrnl.c
+@@ -4411,6 +4411,24 @@ static BOOLEAN get_drv_name( UNICODE_STRING *drv_name, const UNICODE_STRING *ser
+     return TRUE;
+ }
+ 
++static BOOL is_hoyo_protect_service( const UNICODE_STRING *service_name )
++{
++    static const WCHAR hoyo_protectW[] = {'H','o','Y','o','P','r','o','t','e','c','t',0};
++    unsigned int i, j, len, needle_len = ARRAY_SIZE( hoyo_protectW ) - 1;
++
++    if (!service_name || !service_name->Buffer) return FALSE;
++    len = service_name->Length / sizeof(WCHAR);
++    if (len < needle_len) return FALSE;
++
++    for (i = 0; i <= len - needle_len; i++)
++    {
++        for (j = 0; j < needle_len; j++)
++            if (service_name->Buffer[i + j] != hoyo_protectW[j]) break;
++        if (j == needle_len) return TRUE;
++    }
++    return FALSE;
++}
++
+ /***********************************************************************
+  *           ZwLoadDriver (NTOSKRNL.EXE.@)
+  */
+@@ -4424,6 +4442,12 @@ NTSTATUS WINAPI ZwLoadDriver( const UNICODE_STRING *service_name )
+ 
+     TRACE( "(%s)\n", debugstr_us(service_name) );
+ 
++    if (is_hoyo_protect_service( service_name ))
++    {
++        FIXME( "pretending to load unsupported HoYoProtect driver %s\n", debugstr_us(service_name) );
++        return STATUS_SUCCESS;
++    }
++
+     if ((status = open_driver( service_name, (SC_HANDLE *)&service_handle )) != STATUS_SUCCESS)
+         return status;
+ 
+diff --git a/programs/services/services.c b/programs/services/services.c
+index 0830a75..b9603c5 100644
+--- a/programs/services/services.c
++++ b/programs/services/services.c
+@@ -1093,6 +1093,11 @@ static DWORD service_wait_for_startup(struct service_entry *service, struct proc
+            ERROR_SUCCESS : ERROR_SERVICE_REQUEST_TIMEOUT;
+ }
+ 
++static BOOL is_hoyo_protect_service( const struct service_entry *service )
++{
++    return service && service->name && !wcsicmp( service->name, L"HoYoProtect" );
++}
++
+ /******************************************************************************
+  * process_send_start_message
+  */
+@@ -1160,6 +1165,22 @@ DWORD service_start(struct service_entry *service, DWORD service_argc, LPCWSTR *
+     BOOL shared_process;
+     DWORD err;
+ 
++    if (is_hoyo_protect_service( service ))
++    {
++        service_lock(service);
++        service->status.dwCurrentState = SERVICE_RUNNING;
++        service->status.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
++        service->status.dwWin32ExitCode = ERROR_SUCCESS;
++        service->status.dwServiceSpecificExitCode = 0;
++        service->status.dwCheckPoint = 0;
++        service->status.dwWaitHint = 0;
++        SetEvent(service->status_changed_event);
++        service_unlock(service);
++
++        WINE_FIXME("pretending HoYoProtect service is running.\n");
++        return ERROR_SUCCESS;
++    }
++
+     err = service_start_process(service, &process, &shared_process);
+     if (err == ERROR_SUCCESS)
+     {

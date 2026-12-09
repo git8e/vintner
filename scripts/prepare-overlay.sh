@@ -1,11 +1,15 @@
 #!/bin/bash
-# Clone the Gcenx MacPorts overlay at a pinned revision and add the two DXMT
-# patches to the wine Portfile.
+# Clone the Gcenx MacPorts overlay at a pinned revision and add the DXMT
+# patches, plus the verified 11.23 compatibility tier, to the wine Portfile.
 #
 # Usage: prepare-overlay.sh <overlay-dir>
 # Env:   FLAVOR=devel|staging|stable
+#        WINE_VERSION=<resolved version, e.g. 11.23>
 #        OVERLAY_REPO=https://github.com/Gcenx/macports-wine.git
 #        OVERLAY_REF=<commit or branch, empty = default branch>
+#
+# The 11.23 tier is only applied to `devel` for now: staging layers its own
+# patchset over the same files and has not been validated with it yet.
 set -euo pipefail
 
 OVERLAY_DIR="${1:?usage: prepare-overlay.sh <overlay-dir>}"
@@ -39,6 +43,23 @@ echo "overlay at $(git -C "$OVERLAY_DIR" rev-parse HEAD)"
 
 cp "$SCRIPT_DIR/patches/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
 cp "$SCRIPT_DIR/patches/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"
+
+# Verified on WineHQ 11.23: 18947 (Rosetta code-page invalidation), wdfldr.sys
+# (KMDF driver loader), RtlWalkFrameChain guard and HoYoProtect stubs.
+EXTRA_DIR="$SCRIPT_DIR/patches/11.23"
+EXTRA_PATCHES=""
+if [ "$FLAVOR" = "devel" ] && [ "${WINE_VERSION:-}" = "11.23" ]; then
+  EXTRA_PATCHES="1000-ntdll-CW-HACK-18947.diff \
+    1001-wdfldr-Add-stub-dll.patch \
+    1002-wdfldr-Semi-implement-WdfVersionBind.patch \
+    1003-wdfldr-Populate-function-table.patch \
+    1004-ntdll-Stop-unwinding-on-access-violation.patch \
+    1005-hoyoprotect-service-and-device-stubs.patch \
+    1006-configure-wdfldr.patch"
+  for name in $EXTRA_PATCHES; do
+    cp "$EXTRA_DIR/$name" "$FILES_DIR/$name"
+  done
+fi
 
 ANCHOR="0001-win32u-Enable-host-Vulkan-portability-enumeration.diff"
 if ! grep -q "$ANCHOR" "$PORTFILE"; then
@@ -76,6 +97,35 @@ if not inserted:
 
 with open(path, "w", encoding="utf-8") as fp:
     fp.write("\n".join(out) + "\n")
+PY
+fi
+
+if [ -n "$EXTRA_PATCHES" ] && ! grep -q "1000-ntdll-CW-HACK-18947.diff" "$PORTFILE"; then
+  python3 - "$PORTFILE" $EXTRA_PATCHES <<'PY'
+import sys
+
+path, extras = sys.argv[1], sys.argv[2:]
+with open(path, encoding="utf-8") as fp:
+    lines = fp.read().splitlines()
+
+index = next(
+    (i for i, line in enumerate(lines) if "0901-winemetal-new-stub.diff" in line),
+    None,
+)
+if index is None:
+    sys.exit("0901 patch anchor not found")
+
+anchor = lines[index]
+indent = anchor[: len(anchor) - len(anchor.lstrip())]
+if not anchor.rstrip().endswith("\\"):
+    lines[index] = anchor.rstrip() + " \\"
+
+for offset, name in enumerate(extras):
+    suffix = " \\" if offset != len(extras) - 1 else ""
+    lines.insert(index + 1 + offset, indent + name + suffix)
+
+with open(path, "w", encoding="utf-8") as fp:
+    fp.write("\n".join(lines) + "\n")
 PY
 fi
 
