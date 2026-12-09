@@ -40,7 +40,11 @@ The Wine 11.23 compatibility tier in `scripts/patches/11.23/` comes from:
 - `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
   (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later);
 - `1006`: written for this project to enable the new `wdfldr.sys` module in
-  the generated `configure` script.
+  the generated `configure` script;
+- `1007`: CodeWeavers CrossOver 26.3.0 msync (`dlls/ntdll/unix/msync.[ch]`,
+  `server/msync.[ch]` and related changes; LGPL-2.1-or-later), forward-ported
+  by the BDIH `wine-build` patch set. Vintner rebased the `start_main_thread()`
+  hunk onto Wine 11.23 and regenerated the server protocol headers.
 
 ## Gcenx MacPorts recipe
 

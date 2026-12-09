@@ -55,7 +55,8 @@ if [ "$FLAVOR" = "devel" ] && [ "${WINE_VERSION:-}" = "11.23" ]; then
     1003-wdfldr-Populate-function-table.patch \
     1004-ntdll-Stop-unwinding-on-access-violation.patch \
     1005-hoyoprotect-service-and-device-stubs.patch \
-    1006-configure-wdfldr.patch"
+    1006-configure-wdfldr.patch \
+    1007-msync.patch"
   for name in $EXTRA_PATCHES; do
     cp "$EXTRA_DIR/$name" "$FILES_DIR/$name"
   done

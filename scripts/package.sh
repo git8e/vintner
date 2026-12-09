@@ -195,6 +195,7 @@ if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
     "1004-ntdll-Stop-unwinding-on-access-violation.patch"
     "1005-hoyoprotect-service-and-device-stubs.patch"
     "1006-configure-wdfldr.patch"
+    "1007-msync.patch"
   )
 fi
 PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"

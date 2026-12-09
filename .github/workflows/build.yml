@@ -287,7 +287,7 @@ jobs:
             echo
             echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
             if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
-              echo "- Compatibility tier: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs"
+              echo "- Compatibility tier: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs, msync (opt-in with WINEMSYNC=1)"
             fi
             echo "- DXMT: ${DXMT_VERSION}"
             echo "- Built from WineHQ sources with the Gcenx MacPorts recipe."

@@ -23,11 +23,19 @@ because most of the kernel-driver work below is not upstream there.
 | `1004-ntdll-Stop-unwinding-on-access-violation.patch` | Dawn Wine `dwproton-11.0-4` | Stop `RtlWalkFrameChain` on an access violation instead of crashing |
 | `1005-hoyoprotect-service-and-device-stubs.patch` | BDIH `wine-build` | Present a working `\Device\HoYoProtect` handle, `DeviceIoControl` result, service and driver load |
 | `1006-configure-wdfldr.patch` | Vintner | Add `dlls/wdfldr.sys` to the generated `configure` so the new module is built |
+| `1007-msync.patch` | CodeWeavers CrossOver 26.3.0, rebased via BDIH | Mach-semaphore fast synchronization in `ntdll` and `wineserver` |
 
 `1001`–`1003` import `wdfldr.sys`, which kernel drivers such as HoYoProtect,
 Denuvo Anti-Cheat and SteelSeries load. `1004` covers anti-cheat and
 obfuscated code that walks a corrupted stack. `1005` covers the HoYoProtect
 initialisation path. `1000` fixes code writes that Rosetta otherwise ignores.
+`1007` replaces wineserver round-trips for events, mutexes and semaphores with
+shared-memory Mach primitives.
+
+msync is compiled in but **inactive by default**. The launcher (or the user)
+must start both the client and `wineserver` with `WINEMSYNC=1`; otherwise Wine
+uses the normal server path. This keeps the default runtime behaviour
+unchanged and lets the new path be validated separately.
 
 These patches do not bypass anti-cheat checks; they only supply APIs that Wine
 does not implement. Whether a game accepts the runtime is decided by the game
@@ -51,8 +59,8 @@ create duplicate definitions or build failures:
 - `WINEDLLPATH_PREPEND` and the 192-byte `macdrv_functions_t` D3DMetal export,
   which do not match DXMT 0.81's 80-byte table.
 
-msync, the Steam CEF arguments, the HoYoPlay routing patches and the optional
-Rosetta signal patches are tracked separately and are not part of this tier.
+The Steam CEF arguments, the HoYoPlay routing patches and the optional Rosetta
+signal patches are tracked separately and are not part of this tier.
 
 ## Attribution
 

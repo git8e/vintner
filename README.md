@@ -38,6 +38,10 @@ tar -xf wine-*.tar.xz
 WINEPREFIX=$HOME/.wine-test ./wine/bin/wine --version
 ```
 
+`devel` builds include the Wine 11.23 compatibility tier and msync. msync is
+opt-in: start both the client and `wineserver` with `WINEMSYNC=1` to use it;
+otherwise Wine keeps the default server-side synchronization path.
+
 ## Workflow
 
 `.github/workflows/build.yml`, triggered manually (`workflow_dispatch`) or
