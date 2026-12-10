@@ -63,7 +63,8 @@ The optional groups in `scripts/patches/` come from:
 The `game` group is a launcher compatibility helper, not a general Wine
 improvement. It is disabled unless explicitly selected. The base build is the
 recommended runtime; Proton-style vanilla Wine runs many games without these
-groups.
+groups. The optional groups are legacy experiments and are **not** part of the
+Proton patch set; Proton is the preferred source for any new patch.
 
 ## ValveSoftware/wine (Proton)
 

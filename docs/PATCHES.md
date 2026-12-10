@@ -65,7 +65,8 @@ the numbered CrossOver patches already in the Gcenx Portfile.
 
 These patches supply kernel-driver and anti-cheat APIs that Wine does not
 implement. They do not bypass checks; the game and its server still decide
-whether the runtime is accepted.
+whether the runtime is accepted. This group predates the Proton reference and
+is experimental, not a required part of the base runtime.
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
@@ -103,7 +104,8 @@ the `performance` group is selected.
 
 These patches are game-launcher specific and are therefore off by default. They
 are rebased onto Wine 11.23 and apply cleanly after the `anticheat` and
-`performance` groups.
+`performance` groups. They are BDIH-specific helpers, not Proton patches, and
+the base runtime does not need them.
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
