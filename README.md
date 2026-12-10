@@ -50,9 +50,12 @@ upstream build: the recipe and DXMT exports are required for the runtime. The
 - `game`: HoYoPlay child-process routing, Genshin launch arguments and Steam
   CEF defaults.
 
-The optional groups are available for `devel` 11.23 only. Requesting them for
-`staging`, `stable` or `crossover` fails instead of producing a mislabeled
-runtime.
+The base runtime is the default and the recommended first choice. Proton runs
+many games without per-game patches, so the groups are compatibility
+experiments, not prerequisites: test the base build first, then enable only the
+group a specific title or launcher needs. They are available for `devel` 11.23
+only; requesting one for `staging`, `stable` or `crossover` fails instead of
+producing a mislabeled runtime.
 
 ## Workflow
 
@@ -69,7 +72,7 @@ weekly on Monday.
 | `runner` | `macos-15-intel` or `macos-26-intel` (x86_64 only) |
 | `overlay_ref` | Test a `Gcenx/macports-wine` commit or branch instead of the vendored snapshot |
 | `crossover_version` | CodeWeavers source drop used by the `crossover` flavor |
-| `extras` | Comma-separated optional groups: `anticheat`, `performance`, `game`. Empty = base runtime |
+| `extras` | Comma-separated optional experimental groups: `anticheat`, `performance`, `game`. Empty = base runtime (recommended) |
 
 Normal builds use the Gcenx recipe and patches vendored in
 `vendor/macports-wine`, pinned to a committed revision. They do not clone a
@@ -123,13 +126,14 @@ fields:
   "bundledDXMT": true,
   "patchProfile": "base",
   "archive": { "winePathInArchive": "wine" },
-  "recommended": false
+  "recommended": true
 }
 ```
 
 `bundledDXMT: true` tells the consuming app to use the DXMT libraries already
-inside the archive instead of injecting its own. A group build keeps the same
-shape; `patchProfile` is the comma-separated group list, `track` is for example
+inside the archive instead of injecting its own. The base entry is marked
+`recommended: true`; group builds keep the same shape but are `recommended:
+false`. `patchProfile` is the comma-separated group list, `track` is for example
 `vintner-devel-anticheat`, and the groups appear in the tag.
 
 GitHub redirects `github.com/.../releases/download/...` to

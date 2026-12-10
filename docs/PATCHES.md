@@ -14,6 +14,21 @@ runtime cannot be built or use DXMT without them. The optional groups exist
 only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
 or `crossover` fails instead of producing a mislabeled runtime.
 
+## Trusted upstream sources
+
+The preferred source for a new general Wine patch is the Wine fork used by
+Proton: <https://github.com/ValveSoftware/wine>, the `wine` submodule of
+<https://github.com/valvesoftware/proton>. The reference point is Proton 11.0-3,
+branch `proton_11.0`, commit
+`957ac7cfa4f533fe995b3cccdddf9646b25f16f0`.
+
+Proton runs a large set of games without per-game configuration. That is why
+the base runtime is the default and the optional groups below are compatibility
+experiments, not prerequisites. The Proton Wine fork targets Linux; a patch
+adopted from it must be rebased onto WineHQ 11.23 and checked on macOS before it
+enters an optional group. The exact adopted diff is vendored under
+`scripts/patches/` with the upstream commit in its header.
+
 ## Selecting groups
 
 The workflow input is a comma-separated list:
@@ -130,6 +145,8 @@ any group yet.
 
 ## Attribution
 
+- Proton (preferred source for new Wine patches): <https://github.com/valvesoftware/proton>
+- ValveSoftware/wine (Proton's Wine fork): <https://github.com/ValveSoftware/wine>
 - CodeWeavers CrossOver sources: <https://www.codeweavers.com/crossover/source>
 - Dawn Wine dwproton: <https://dawn.wine/dawn-winery/dwproton>
 - BDIH wine-build: <https://github.com/Bob-Ddong-Iri-Hoyo/wine-build>

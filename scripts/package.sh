@@ -268,7 +268,8 @@ entry = {
     "sha256": sha,
     "remoteURL": "https://github.com/%s/releases/download/%s/%s.tar.xz" % (repo, tag, tag),
     "archive": {"winePathInArchive": "wine"},
-    "recommended": False,
+    # The base runtime is the sane default; optional groups are experiments.
+    "recommended": profile == "base",
     "patchProfile": profile,
 }
 if dxmt != "none":

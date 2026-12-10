@@ -27,10 +27,18 @@ git -C /tmp/gcenx rev-parse HEAD > vendor/macports-wine/COMMIT
 
 Update `NOTICE.md` if the upstream licensing changes.
 
+## Compatibility patch reference
+
+`vendor/proton/README.md` records the Proton Wine fork revision used as the
+trusted source for general Wine patches. The fork itself is not vendored; any
+adopted patch is exported and committed under `scripts/patches/`.
+
 ## Not vendored
 
 - WineHQ source: fetched by the MacPorts recipe from `wine-mirror/wine`, pinned
   by the recipe's version. It is a large upstream release, not a small project.
+- ValveSoftware/wine (the Proton Wine fork): a full Wine tree used as a patch
+  reference. Individual adopted patches are vendored under `scripts/patches/`.
 - DXMT 0.81: a release tarball pinned by SHA-256 in the build input. It is a
   binary renderer, not source that Vintner patches.
 - CrossOver sources: a CodeWeavers tarball pinned by SHA-256 for the `crossover`

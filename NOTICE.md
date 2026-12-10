@@ -61,7 +61,20 @@ The optional groups in `scripts/patches/` come from:
 - `1102`: BDIH `wine-build` `steam/0012` (same terms).
 
 The `game` group is a launcher compatibility helper, not a general Wine
-improvement. It is disabled unless explicitly selected.
+improvement. It is disabled unless explicitly selected. The base build is the
+recommended runtime; Proton-style vanilla Wine runs many games without these
+groups.
+
+## ValveSoftware/wine (Proton)
+
+- Source for general Wine patches: <https://github.com/ValveSoftware/wine>, the
+  Wine fork used by <https://github.com/valvesoftware/proton>.
+- Reference point: Proton 11.0-3, branch `proton_11.0`, commit
+  `957ac7cfa4f533fe995b3cccdddf9646b25f16f0`.
+- License: LGPL-2.1-or-later.
+- Vintner does not redistribute the full fork. If a patch is adopted from it,
+  the exact diff is vendored under `scripts/patches/` with the upstream commit
+  in its header.
 
 ## Gcenx MacPorts recipe
 
