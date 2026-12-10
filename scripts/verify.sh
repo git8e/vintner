@@ -18,6 +18,19 @@ WINE="$OUT/wine"
 fail() { echo "verify: $*" >&2; exit 1; }
 has_group() { has_patch_group "$PATCH_EXTRAS" "$1"; }
 
+# macOS `strings` only scans 7-bit text, so a WCHAR literal such as
+# L"WINE_HOYO_STUB" is invisible to it. Search the raw PE/Mach-O bytes for the
+# UTF-16LE encoding instead.
+has_wide_string() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+path, needle = sys.argv[1], sys.argv[2]
+with open(path, "rb") as fp:
+    data = fp.read()
+sys.exit(0 if needle.encode("utf-16le") in data else 1)
+PY
+}
+
 echo "== layout"
 [ -x "$WINE/bin/wine" ] || fail "bin/wine missing"
 [ -f "$WINE/bin/wineserver" ] || fail "bin/wineserver missing"
@@ -71,13 +84,13 @@ fi
 
 KERNELBASE="$WINE/lib/wine/x86_64-windows/kernelbase.dll"
 if has_group game; then
-  strings "$KERNELBASE" | grep -q "WINE_HOYO_STUB" \
+  has_wide_string "$KERNELBASE" "WINE_HOYO_STUB" \
     || fail "kernelbase.dll has no HoYoPlay routing (game selected but 1100 did not apply)"
-  strings "$KERNELBASE" | grep -q -- "--no-sandbox" \
+  has_wide_string "$KERNELBASE" "--no-sandbox" \
     || fail "kernelbase.dll has no Steam CEF defaults (game selected but 1102 did not apply)"
   echo "ok: HoYoPlay routing + Steam CEF arguments compiled in"
 else
-  if strings "$KERNELBASE" | grep -q "WINE_HOYO_STUB"; then
+  if has_wide_string "$KERNELBASE" "WINE_HOYO_STUB"; then
     fail "kernelbase.dll contains HoYoPlay routing in a base build (game was not selected)"
   fi
   echo "ok: no game-specific routing in base build"
