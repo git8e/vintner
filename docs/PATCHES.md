@@ -8,9 +8,11 @@ Vintner applies patches in three layers:
 3. optional patch groups selected at build time.
 
 The base build (empty `PATCH_EXTRAS`) contains layers 1 and 2 only. It does not
-contain anti-cheat, msync or game-specific code. The optional groups exist only
-for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable` or
-`crossover` fails instead of producing a mislabeled runtime.
+contain anti-cheat, msync or game-specific code. It is not an unmodified
+upstream build: the Gcenx recipe and the two DXMT patches remain, because the
+runtime cannot be built or use DXMT without them. The optional groups exist
+only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
+or `crossover` fails instead of producing a mislabeled runtime.
 
 ## Selecting groups
 

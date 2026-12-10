@@ -26,3 +26,16 @@ git -C /tmp/gcenx rev-parse HEAD > vendor/macports-wine/COMMIT
 ```
 
 Update `NOTICE.md` if the upstream licensing changes.
+
+## Not vendored
+
+- WineHQ source: fetched by the MacPorts recipe from `wine-mirror/wine`, pinned
+  by the recipe's version. It is a large upstream release, not a small project.
+- DXMT 0.81: a release tarball pinned by SHA-256 in the build input. It is a
+  binary renderer, not source that Vintner patches.
+- CrossOver sources: a CodeWeavers tarball pinned by SHA-256 for the `crossover`
+  flavor.
+- MacPorts dependencies: fetched by MacPorts from their upstream projects.
+
+If you want the DXMT tarball or a Wine source tarball committed as well, add it
+under `vendor/` and point the corresponding script at the local file.

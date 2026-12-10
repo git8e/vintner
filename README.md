@@ -39,8 +39,9 @@ WINEPREFIX=$HOME/.wine-test ./wine/bin/wine --version
 ```
 
 The base build is Wine plus the Gcenx recipe and the DXMT patches. It contains
-no anti-cheat, msync or game-specific patches. The `extras` input adds optional
-groups:
+no anti-cheat, msync or game-specific patches, but it is not an unmodified
+upstream build: the recipe and DXMT exports are required for the runtime. The
+`extras` input adds optional groups:
 
 - `anticheat`: `wdfldr.sys`, the `RtlWalkFrameChain` guard, HoYoProtect stubs
   and the Rosetta executable-page fix;

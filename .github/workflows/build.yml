@@ -254,6 +254,11 @@ jobs:
           sudo cp "$TMP" "$CONF"
           /opt/local/bin/portindex -q "$RUNNER_TEMP/macports-wine" 2>/dev/null || true
           sudo /opt/local/bin/port -q sync
+          # Never reuse a wine binary archive from the restored prefix: it may
+          # predate the vendored recipe or the selected patch groups.
+          sudo rm -rf /opt/local/var/macports/software/wine-devel \
+            /opt/local/var/macports/software/wine-staging \
+            /opt/local/var/macports/software/wine-stable
           case "$FLAVOR" in
             devel)   PORT_NAME=wine-devel ;;
             staging) PORT_NAME=wine-staging ;;
