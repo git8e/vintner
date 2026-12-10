@@ -144,11 +144,11 @@ jobs:
         run: |
           set -euo pipefail
           df -h /
-          # Only the Command Line Tools SDK is needed; the preinstalled Xcode
-          # is 15-30 GB and does not fit next to a Wine build on a 14 GB disk.
-          sudo xcodebuild -license accept || true
+          # The runner image has already accepted the Xcode license. Calling
+          # `xcodebuild -license accept` here has blocked on a prompt on the
+          # macos-15-intel image, so select the Command Line Tools directly and
+          # drop only the large simulator payloads. The runner has >100 GB free.
           sudo xcode-select -s /Library/Developer/CommandLineTools || true
-          sudo rm -rf /Applications/Xcode*.app || true
           sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* || true
           rm -rf "$HOME/Library/Developer/CoreSimulator/Caches/"* || true
           df -h /
