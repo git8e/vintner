@@ -41,7 +41,14 @@ if [ "$FLAVOR" = "crossover" ]; then
   PORTFILE_SHA="crossover-${CROSSOVER_VERSION}"
 else
   URL="https://raw.githubusercontent.com/Gcenx/macports-wine/${OVERLAY_REF}/emulators/${PORTDIR}/Portfile"
-  WINE_VERSION="$(curl -fsSL "$URL" | awk '/^github.setup[[:space:]]+wine-mirror/ {print $4; exit}')"
+  if ! PORTFILE_TEXT="$(curl -fsSL "$URL" 2>/dev/null)"; then
+    # raw.githubusercontent.com can be rate-limited on shared runners; the
+    # authenticated contents API is the fallback.
+    PORTFILE_TEXT="$(gh api \
+      "repos/Gcenx/macports-wine/contents/emulators/${PORTDIR}/Portfile?ref=${OVERLAY_REF}" \
+      --jq '.content' | base64 -d)"
+  fi
+  WINE_VERSION="$(printf '%s\n' "$PORTFILE_TEXT" | awk '/^github.setup[[:space:]]+wine-mirror/ {print $4; exit}')"
   if [ -z "$WINE_VERSION" ]; then
     echo "resolve: could not read wine version from $URL" >&2
     exit 1
@@ -79,7 +86,12 @@ else
   else
     RELEASE_URL="https://api.github.com/repos/3Shain/dxmt/releases/tags/v${DXMT_INPUT}"
   fi
-  RELEASE_JSON="$(curl -fsSL "$RELEASE_URL")"
+  if [ -n "${GH_TOKEN:-}" ]; then
+    RELEASE_JSON="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+      -H "Accept: application/vnd.github+json" "$RELEASE_URL")"
+  else
+    RELEASE_JSON="$(curl -fsSL "$RELEASE_URL")"
+  fi
   PARSED="$(printf '%s' "$RELEASE_JSON" | python3 -c '
 import json, sys
 release = json.load(sys.stdin)
