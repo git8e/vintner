@@ -66,9 +66,14 @@ weekly on Monday.
 | `force` | Rebuild and overwrite an existing release |
 | `publish` | Create a GitHub release. Default on |
 | `runner` | `macos-15-intel` or `macos-26-intel` (x86_64 only) |
-| `overlay_ref` | Pin the `Gcenx/macports-wine` commit; empty follows the default branch |
+| `overlay_ref` | Test a `Gcenx/macports-wine` commit or branch instead of the vendored snapshot |
 | `crossover_version` | CodeWeavers source drop used by the `crossover` flavor |
 | `extras` | Comma-separated optional groups: `anticheat`, `performance`, `game`. Empty = base runtime |
+
+Normal builds use the Gcenx recipe and patches vendored in
+`vendor/macports-wine`, pinned to a committed revision. They do not clone a
+live repository. `overlay_ref` bypasses the snapshot to test a newer upstream
+revision.
 
 Release tags:
 
@@ -169,6 +174,8 @@ scripts/
   package.sh            # self-containment, DXMT, signing, tarball
   verify.sh             # artifact checks, including patch-group purity
   patches/              # 0014 / 0015 base; anticheat/, performance/, game/
+vendor/
+  macports-wine/        # pinned Gcenx recipe + its patches
 docs/
   BUILD.md              # pipeline details, limits, troubleshooting
   CACHING.md            # cache design

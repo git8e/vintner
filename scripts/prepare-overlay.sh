@@ -1,13 +1,13 @@
 #!/bin/bash
-# Clone the Gcenx MacPorts overlay at a pinned revision and add the DXMT
-# patches plus any selected optional patch groups to the wine Portfile.
+# Copy the vendored Gcenx MacPorts overlay, or clone a requested upstream
+# revision, and add the DXMT patches plus any selected optional patch groups.
 #
 # Usage: prepare-overlay.sh <overlay-dir>
 # Env:   FLAVOR=devel|staging|stable
 #        WINE_VERSION=<resolved version, e.g. 11.23>
 #        PATCH_EXTRAS=<comma-separated groups: anticheat,performance,game>
 #        OVERLAY_REPO=https://github.com/Gcenx/macports-wine.git
-#        OVERLAY_REF=<commit or branch, empty = default branch>
+#        OVERLAY_REF=<commit or branch, empty = use vendor/macports-wine>
 #
 # The optional groups exist only for the WineHQ 11.23 `devel` tree. Staging
 # layers its own patchset over the same files and has not been validated yet,
@@ -19,6 +19,7 @@ FLAVOR="${FLAVOR:-devel}"
 OVERLAY_REPO="${OVERLAY_REPO:-https://github.com/Gcenx/macports-wine.git}"
 OVERLAY_REF="${OVERLAY_REF:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENDOR_OVERLAY="$SCRIPT_DIR/../vendor/macports-wine"
 # shellcheck source=patch-groups.sh
 source "$SCRIPT_DIR/patch-groups.sh"
 PATCH_EXTRAS="$(normalize_patch_extras "${PATCH_EXTRAS:-}")"
@@ -44,12 +45,23 @@ case "$FLAVOR" in
 esac
 
 rm -rf "$OVERLAY_DIR"
-git clone "$OVERLAY_REPO" "$OVERLAY_DIR"
 if [ -n "$OVERLAY_REF" ]; then
+  git clone "$OVERLAY_REPO" "$OVERLAY_DIR"
   git -C "$OVERLAY_DIR" fetch --depth 1 origin "$OVERLAY_REF"
   git -C "$OVERLAY_DIR" checkout --detach FETCH_HEAD
+  git -C "$OVERLAY_DIR" rev-parse HEAD > "$OVERLAY_DIR/COMMIT"
+else
+  [ -d "$VENDOR_OVERLAY" ] || {
+    echo "prepare-overlay.sh: vendored overlay missing: $VENDOR_OVERLAY" >&2
+    exit 1
+  }
+  [ -f "$VENDOR_OVERLAY/COMMIT" ] || {
+    echo "prepare-overlay.sh: vendored overlay has no COMMIT file" >&2
+    exit 1
+  }
+  cp -a "$VENDOR_OVERLAY" "$OVERLAY_DIR"
 fi
-echo "overlay at $(git -C "$OVERLAY_DIR" rev-parse HEAD)"
+echo "overlay at $(cat "$OVERLAY_DIR/COMMIT")"
 
 cp "$SCRIPT_DIR/patches/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
 cp "$SCRIPT_DIR/patches/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"

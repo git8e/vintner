@@ -53,7 +53,8 @@ insertion anchor is
 
 ## MacPorts route (devel / staging / stable)
 
-1. Clone `Gcenx/macports-wine`, optionally pinned to `overlay_ref`.
+1. Use the vendored `vendor/macports-wine` snapshot, or clone
+   `Gcenx/macports-wine` at `overlay_ref` to test a newer recipe.
 2. Add the base patches and the selected optional groups, then put the overlay
    **first** in `sources.conf` and run `port sync`.
 3. `sudo port install wine-devel +gstreamer`. MacPorts must build the overlay's

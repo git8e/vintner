@@ -52,6 +52,17 @@ patch_extras_suffix() {
     fi
 }
 
+# Cache-safe group slug: "base" or "anticheat-game" (commas are rejected in
+# GitHub Actions cache keys).
+patch_extras_slug() {
+    local extras="$1"
+    if [ -z "$extras" ]; then
+        printf 'base\n'
+    else
+        printf '%s\n' "$(printf '%s' "$extras" | tr ',' '-')"
+    fi
+}
+
 # Print the patch files of one group, in apply order.
 patch_files_for_group() {
     local root="$1" group="$2" dir

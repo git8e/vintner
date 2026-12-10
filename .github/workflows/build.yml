@@ -40,7 +40,7 @@ on:
         options: [macos-15-intel, macos-26-intel]
         default: macos-15-intel
       overlay_ref:
-        description: 'Gcenx/macports-wine commit or branch (empty = default branch)'
+        description: 'Test a Gcenx/macports-wine commit or branch instead of the vendored snapshot'
         type: string
         default: ''
       crossover_version:
@@ -79,6 +79,7 @@ jobs:
       dxmt_url: ${{ steps.resolve.outputs.dxmt_url }}
       dxmt_sha256: ${{ steps.resolve.outputs.dxmt_sha256 }}
       patch_extras: ${{ steps.resolve.outputs.patch_extras }}
+      patch_slug: ${{ steps.resolve.outputs.patch_slug }}
       tag: ${{ steps.resolve.outputs.tag }}
       should_build: ${{ steps.resolve.outputs.should_build }}
     steps:
@@ -136,7 +137,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/out
-          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_extras || 'base' }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
+          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
 
       - name: Free disk space
         if: steps.out-cache.outputs.cache-hit != 'true'
@@ -227,7 +228,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/stage
-          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_extras || 'base' }}-${{ steps.patchhash.outputs.sha }}
+          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ steps.patchhash.outputs.sha }}
 
       - name: Prepare overlay
         id: overlay
@@ -239,7 +240,7 @@ jobs:
             exit 0
           fi
           bash scripts/prepare-overlay.sh "$RUNNER_TEMP/macports-wine"
-          echo "sha=$(git -C "$RUNNER_TEMP/macports-wine" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(cat "$RUNNER_TEMP/macports-wine/COMMIT")" >> "$GITHUB_OUTPUT"
           # The overlay must come first: MacPorts resolves duplicate port names
           # from the first source in sources.conf. Appending it let the stock
           # (unpatched) wine-devel port win, which silently produced a runtime

@@ -65,9 +65,12 @@ improvement. It is disabled unless explicitly selected.
 
 ## Gcenx MacPorts recipe
 
-Cloned at build time from <https://github.com/Gcenx/macports-wine>; nothing is
-copied into this repository. The recipe states no license. It is used as a
-build input only and is not redistributed.
+Vendored at `vendor/macports-wine` from
+<https://github.com/Gcenx/macports-wine>, commit
+`7d18e12a7e9c6c05fbe3cef54357c3b2143dca2f`. The overlay's Portfiles and patch
+files are committed so a build does not depend on a live clone. The recipe
+states no license; it is included as a build input. The Wine patches it carries
+remain under Wine's LGPL-2.1-or-later terms.
 
 ## CodeWeavers source drop
 

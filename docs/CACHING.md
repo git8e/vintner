@@ -28,10 +28,10 @@ work at all.
 - On hit: skip disk cleanup, MacPorts, compile and packaging; only `verify.sh`
   plus upload/publish, about 2 minutes.
 
-`Portfile revision` is the latest commit sha that touched the flavor's Portfile
-in `Gcenx/macports-wine`. It invalidates the cache when the Wine version stays
-the same but the configure flags change (for example a new
-`--disable-winebth_sys`).
+`Portfile revision` is a content hash of the vendored
+`vendor/macports-wine` tree (or the upstream commit sha when `overlay_ref` is
+set). It invalidates the cache when the Wine version stays the same but the
+recipe or its patches change.
 
 When it helps: a deleted release, a forced rebuild, or a `publish=false` trial
 run followed by a real publish.

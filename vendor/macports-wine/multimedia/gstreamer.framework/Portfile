@@ -1,0 +1,54 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+
+github.setup        Sikarugir-App gstreamer 1.28.9
+github.tarball_from releases
+revision            0
+
+name                ${github.project}.framework
+categories          multimedia
+maintainers         {@Gcenx}
+description         GStreamer is a streaming media framework
+long_description    {*}${description}
+
+supported_archs     arm64 x86_64
+platforms           {darwin >= 21}
+license             LGPL-2+
+
+homepage            https://gstreamer.freedesktop.org
+dist_subdir         ${github.project}
+use_xz              yes
+
+if {${build_arch} eq "arm64"} {
+    distname            ${name}-1.0-${github.version}-arm64
+    checksums           sha256  b1ed04603b8cafb62759ef33dfbdf1e62a37e07f9d4c69a22b7f8b72f80312b0
+}
+
+if {${build_arch} eq "x86_64"} {
+    distname            ${name}-1.0-${github.version}-x86_64
+    checksums           sha256  a9f18cb39b0203d6cd547217a6260411feb2d5ed0fdafb20d3fe5edddd650325
+}
+
+use_configure       no
+build {}
+
+if {[llength ${supported_archs}] > 1} {
+    configure.universal_archs {*}${supported_archs}
+    variant universal {}
+    default_variants +universal
+    variant_set universal
+}
+
+if {[variant_isset universal]} {
+    distname        ${name}-1.0-${github.version}-universal
+    checksums       sha256  2ea49e37b0690929850281bcc2f11481a895fa19bf1b79aa0158af550401137d
+}
+
+destroot {
+    delete ${workpath}/GStreamer.framework/.gitignore
+    copy ${workpath}/GStreamer.framework ${destroot}${frameworks_dir}
+    system -W ${destroot}${frameworks_dir} \
+        "codesign --force --deep --sign - GStreamer.framework"
+}

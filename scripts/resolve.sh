@@ -4,7 +4,7 @@
 # Env in:  FLAVOR, DXMT (auto|<version>|none), OVERLAY_REF, FORCE,
 #          CROSSOVER_VERSION, PATCH_EXTRAS, GITHUB_REPOSITORY, GH_TOKEN
 # Output:  wine_version, dxmt_version, dxmt_url, dxmt_sha256, tag,
-#          patch_extras, should_build (via $GITHUB_OUTPUT or stdout)
+#          patch_extras, patch_slug, should_build (via $GITHUB_OUTPUT or stdout)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +13,7 @@ source "$SCRIPT_DIR/patch-groups.sh"
 
 FLAVOR="${FLAVOR:-devel}"
 DXMT_INPUT="${DXMT:-auto}"
-OVERLAY_REF="${OVERLAY_REF:-main}"
+OVERLAY_REF="${OVERLAY_REF:-}"
 FORCE="${FORCE:-false}"
 CROSSOVER_VERSION="${CROSSOVER_VERSION:-26.3.0}"
 PATCH_EXTRAS_INPUT="${PATCH_EXTRAS:-}"
@@ -39,6 +39,33 @@ if [ "$FLAVOR" = "crossover" ]; then
   # version is the thing that moves, so it is part of the tag.
   WINE_VERSION="11.0"
   PORTFILE_SHA="crossover-${CROSSOVER_VERSION}"
+elif [ -z "$OVERLAY_REF" ]; then
+  # Normal builds use the committed snapshot, so a deleted or force-pushed
+  # upstream repository cannot change or break a build.
+  VENDOR_OVERLAY="$SCRIPT_DIR/../vendor/macports-wine"
+  VENDOR_PORTFILE="$VENDOR_OVERLAY/emulators/${PORTDIR}/Portfile"
+  if [ ! -f "$VENDOR_PORTFILE" ]; then
+    echo "resolve: vendored Portfile missing: $VENDOR_PORTFILE" >&2
+    exit 1
+  fi
+  WINE_VERSION="$(awk '/^github.setup[[:space:]]+wine-mirror/ {print $4; exit}' "$VENDOR_PORTFILE")"
+  if [ -z "$WINE_VERSION" ]; then
+    echo "resolve: could not read wine version from $VENDOR_PORTFILE" >&2
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    HASH_TOOL=sha256sum
+  else
+    HASH_TOOL="shasum -a 256"
+  fi
+  # Content hash, not just the commit string: a local edit to the vendored
+  # recipe must invalidate the packaged-tree and stage caches too.
+  PORTFILE_SHA="$(
+    cd "$VENDOR_OVERLAY" || exit 1
+    find . -type f -print | LC_ALL=C sort | while IFS= read -r f; do
+      $HASH_TOOL "$f"
+    done | $HASH_TOOL | awk '{print $1}'
+  )"
 else
   URL="https://raw.githubusercontent.com/Gcenx/macports-wine/${OVERLAY_REF}/emulators/${PORTDIR}/Portfile"
   if ! PORTFILE_TEXT="$(curl -fsSL "$URL" 2>/dev/null)"; then
@@ -53,8 +80,6 @@ else
     echo "resolve: could not read wine version from $URL" >&2
     exit 1
   fi
-  # The Portfile revision (not just the Wine version) determines configure
-  # flags and dependencies, so the build caches are keyed on it.
   PORTFILE_SHA="$(gh api \
     "repos/Gcenx/macports-wine/commits?path=emulators/${PORTDIR}/Portfile&per_page=1" \
     --jq '.[0].sha' 2>/dev/null || true)"
@@ -75,6 +100,7 @@ if [ -n "$PATCH_EXTRAS" ]; then
   fi
 fi
 PATCH_SUFFIX="$(patch_extras_suffix "$PATCH_EXTRAS")"
+PATCH_SLUG="$(patch_extras_slug "$PATCH_EXTRAS")"
 
 if [ "$DXMT_INPUT" = "none" ]; then
   DXMT_VERSION="none"
@@ -137,5 +163,6 @@ emit dxmt_version "$DXMT_VERSION"
 emit dxmt_url "$DXMT_URL"
 emit dxmt_sha256 "$DXMT_SHA256"
 emit patch_extras "$PATCH_EXTRAS"
+emit patch_slug "$PATCH_SLUG"
 emit tag "$TAG"
 emit should_build "$SHOULD_BUILD"
