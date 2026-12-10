@@ -1,0 +1,11 @@
+# Apply order for the game/program patch group. Each path is relative to this
+# directory; keep dependent patches after their prerequisites.
+hoyo/1005-hoyoprotect-service-and-device-stubs.patch
+hoyoplay/1100-kernelbase-hoyoplay-routing.patch
+genshin/1101-kernelbase-genshin-launch-args.patch
+steam/1102-kernelbase-steamwebhelper-args.patch
+hoyo/1200-ws2_32-hoyo-timeout-fix.patch
+hoyo/1201-ws2_32-hoyo-disconnect-gate.patch
+starrail/1210-wintrust-stub-catalog-apis.patch
+duet-night-abyss/1220-kernel32-dispatcher-spoof.patch
+hololive/1230-wine-inf-system-start-options.patch

@@ -1,0 +1,367 @@
+{
+  "schema": 1,
+  "description": "Active Vintner patch inventory. Every file under scripts/patches must appear exactly once.",
+  "groups": {
+    "base": "Required platform and DXMT integration; applied to every build.",
+    "anticheat": "General kernel-driver and anti-cheat compatibility.",
+    "performance": "General performance features.",
+    "game": "Program-specific patches. Each program is stored in its own subdirectory."
+  },
+  "patches": [
+    {
+      "file": "0014-winemac-DXMT-export.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Exports the 80-byte macdrv_functions table from winemac.so for DXMT.",
+      "source": {
+        "project": "riverfog7/macports-wine",
+        "origin": "CodeWeavers CrossOver hack 22435",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "compiles-macos-x86_64-clang"
+      ]
+    },
+    {
+      "file": "0015-winemetal-new-stub.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Adds the winemetal.dll stub module replaced by DXMT.",
+      "source": {
+        "project": "riverfog7/macports-wine",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "configure-regenerated-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1000-ntdll-CW-HACK-18947.diff",
+      "group": "anticheat",
+      "program": null,
+      "scope": "Rosetta/x86_64 page-size compatibility.",
+      "source": {
+        "project": "CodeWeavers CrossOver 26.3.0 source drop",
+        "hack": "18947",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1001-wdfldr-Add-KMDF-library-loader.patch",
+      "group": "anticheat",
+      "program": null,
+      "scope": "KMDF library loader (wdfldr.sys).",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commits": [
+          "1f430f1c",
+          "03cacd05"
+        ],
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1002-wdf01000-Add-KMDF-stub.patch",
+      "group": "anticheat",
+      "program": null,
+      "scope": "KMDF class extension stub and Wdf01000 service registration.",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commits": [
+          "52a939ef"
+        ],
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1003-wpprecorder-Add-stub.patch",
+      "group": "anticheat",
+      "program": null,
+      "scope": "WPP recorder driver stub.",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commits": [
+          "612f4dbc"
+        ],
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1004-ntdll-Stop-unwinding-on-access-violation.patch",
+      "group": "anticheat",
+      "program": null,
+      "scope": "Stops unwinding after an access violation in the x86_64 signal path.",
+      "source": {
+        "project": "Dawn Wine dwproton-11.0-4",
+        "commit": "466b7879",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "anticheat/1006-configure-wdf-drivers.patch",
+      "group": "anticheat",
+      "program": null,
+      "scope": "Enables wdfldr.sys, wdf01000.sys and wpprecorder.sys in the generated configure script.",
+      "source": {
+        "project": "Vintner",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "performance/1007-msync.patch",
+      "group": "performance",
+      "program": null,
+      "scope": "msync synchronization path and server protocol support.",
+      "source": {
+        "project": "CodeWeavers CrossOver 26.3.0 via BDIH wine-build",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "compiles-macos-x86_64-clang"
+      ]
+    },
+    {
+      "file": "game/hoyo/1005-hoyoprotect-service-and-device-stubs.patch",
+      "group": "game",
+      "program": "hoyo",
+      "scope": "HoYoProtect service and device IO stubs.",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "hoyo/0015",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/hoyoplay/1100-kernelbase-hoyoplay-routing.patch",
+      "group": "game",
+      "program": "hoyoplay",
+      "scope": "HoYoPlay child-process routing through a steam.exe stub.",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "hoyo/0007+0008",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/genshin/1101-kernelbase-genshin-launch-args.patch",
+      "group": "game",
+      "program": "genshin",
+      "scope": "Genshin Impact launch arguments; requires the HoYoPlay routing patch.",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "hoyo/0010",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/steam/1102-kernelbase-steamwebhelper-args.patch",
+      "group": "game",
+      "program": "steam",
+      "scope": "Steam CEF helper argument baseline.",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "steam/0012",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/hoyo/1200-ws2_32-hoyo-timeout-fix.patch",
+      "group": "game",
+      "program": "hoyo",
+      "scope": "Opt-in curl timeout repair for Genshin/ZZZ (WINE_ENABLE_TIMEOUT_FIX=1).",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "hoyo/0001",
+        "upstream": "Dawn Winery d213e972",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/hoyo/1201-ws2_32-hoyo-disconnect-gate.patch",
+      "group": "game",
+      "program": "hoyo",
+      "scope": "Opt-in startup disconnect gate for HoYo titles (WINE_ENABLE_DISCONNECT=1).",
+      "source": {
+        "project": "Bob-Ddong-Iri-Hoyo/wine-build",
+        "path": "hoyo/0009",
+        "license": "MIT repository, LGPL-2.1-or-later Wine code"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/starrail/1210-wintrust-stub-catalog-apis.patch",
+      "group": "game",
+      "program": "starrail",
+      "scope": "Star Rail catalog API stubs; opt-out WINE_DISABLE_CRYPTSTUB=1.",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commit": "46f09637",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/duet-night-abyss/1220-kernel32-dispatcher-spoof.patch",
+      "group": "game",
+      "program": "duet-night-abyss",
+      "scope": "Dispatcher int3 stubs for Endfield/EM-Win64-Shipping; opt-in PROTON_ENABLE_INT3_HACK=1.",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commit": "4d4e006f",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    },
+    {
+      "file": "game/hololive/1230-wine-inf-system-start-options.patch",
+      "group": "game",
+      "program": "hololive",
+      "scope": "Sets Control\\SystemStartOptions=NOEXECUTE=OPTIN for Hololive Dreams.",
+      "source": {
+        "project": "Dawn Winery wine-dwproton _dw",
+        "commit": "eafb9319",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "experimental",
+      "validation": [
+        "applies-cleanly-wine-11.23"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "item": "Legacy WdfVersionBind/WdfDriverMini function-table patches",
+      "source": "Dawn Winery older _dw",
+      "reason": "Replaced by the current wdfldr/wdf01000/wpprecorder KMDF stack in 1001-1003."
+    },
+    {
+      "item": "D3DMetal winemac 192-byte export and d3dmetal.c",
+      "source": "CrossOver 26.3.0",
+      "reason": "Vintner ships DXMT, not Apple D3DMetal; the ABI and D3DMetal binary are not used."
+    },
+    {
+      "item": "D3DMetal hooks macos/0005 and macos/0006",
+      "source": "BDIH wine-build",
+      "reason": "D3DMetal-only; obsolete for the DXMT path."
+    },
+    {
+      "item": "common/0001-server-bdih-process-telemetry.patch",
+      "source": "BDIH wine-build",
+      "reason": "Launcher-specific FIFO telemetry; Vintner does not ship the BDIH launcher."
+    },
+    {
+      "item": "macos/0011 imm32 IME routing",
+      "source": "BDIH wine-build",
+      "reason": "Does not apply to Wine 11.23; kept as a future candidate, not active."
+    },
+    {
+      "item": "steam/0014 dbghelp DWARF guard",
+      "source": "BDIH wine-build",
+      "reason": "Does not apply to Wine 11.23; general crash-dump hardening, not required for the runtime."
+    },
+    {
+      "item": "steam/0015 ntdll directory-object BOOLEAN wrapper",
+      "source": "BDIH wine-build",
+      "reason": "CrossOver 26.1 compatibility fix; does not apply to Wine 11.23 and is not needed by the base runtime."
+    },
+    {
+      "item": "dwproton ntoskrnl series 0003-0019",
+      "source": "BDIH wine-build",
+      "reason": "Wine 11.23 already contains the required Ps*/Ke*/Mm* APIs or the patches no longer apply; the KMDF stack supersedes the old wdfldr approach."
+    },
+    {
+      "item": "macos/0012 Vulkan portability enumeration",
+      "source": "BDIH wine-build",
+      "reason": "Already carried by the Gcenx overlay as 0001-win32u-Enable-host-Vulkan-portability-enumeration.diff."
+    },
+    {
+      "item": "macos/0014 winbase wcsncpy poison guard",
+      "source": "BDIH wine-build",
+      "reason": "Applies to 11.23 but was not needed for the validated winemac build; keep as a build-fix candidate if a libc++ module fails later."
+    },
+    {
+      "item": "Dawn 55e8e141 server session move",
+      "source": "Dawn Winery _dw",
+      "reason": "Large server-protocol change; does not apply to Wine 11.23 and is Hololive-specific."
+    },
+    {
+      "item": "Dawn c59907b8 VersionService (NIKKE)",
+      "source": "Dawn Winery _dw",
+      "reason": "Does not apply to Wine 11.23; needs a rebase before it can be evaluated."
+    },
+    {
+      "item": "Dawn 3b9684ac winecrt0 movdqu",
+      "source": "Dawn Winery _dw",
+      "reason": "Does not apply; the affected setjmp code has changed/upstreamed in 11.23."
+    },
+    {
+      "item": "dawn-signed custom CA builds",
+      "source": "Dawn Winery",
+      "reason": "Security-sensitive signature bypass; not a clean Wine fix and not redistributed."
+    },
+    {
+      "item": "CrossOver.app and D3DMetal binaries",
+      "source": "CodeWeavers",
+      "reason": "Proprietary; the source drop only provides LGPL Wine sources."
+    }
+  ]
+}

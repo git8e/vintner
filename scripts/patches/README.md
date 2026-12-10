@@ -37,9 +37,17 @@ The other directories are opt-in groups, selected with the comma-separated
 
 | directory | contents |
 | --- | --- |
-| `anticheat/` | `1000`–`1006`: Rosetta page fix, KMDF stack (`wdfldr`/`wdf01000`/`wpprecorder`), frame-chain guard, HoYoProtect stubs |
+| `anticheat/` | `1000`–`1004`, `1006`: Rosetta page fix, KMDF stack (`wdfldr`/`wdf01000`/`wpprecorder`), frame-chain guard, configure entries |
 | `performance/` | `1007`: msync |
-| `game/` | `1100`–`1102`: HoYoPlay routing, Genshin args, Steam CEF args |
+| `game/<program>/` | program patches ordered by `game/manifest`; the `game` selector applies all of them |
+
+Program patches are no longer stored at the `game/` root. Each title has its own
+directory (`hoyo/`, `hoyoplay/`, `genshin/`, `steam/`, `starrail/`,
+`duet-night-abyss/`, `hololive/`), and
+[`game/manifest`](game/manifest) defines the apply order. HoYoProtect (`1005`)
+moved from `anticheat/` to `game/hoyo/` because it is a HoYoverse-specific
+driver, not a general anti-cheat API. See
+[`game/README.md`](game/README.md) for the per-program switches and risks.
 
 An empty `PATCH_EXTRAS` applies only `0014`/`0015` and produces the base
 runtime. The groups are validated for WineHQ 11.23 `devel`; see

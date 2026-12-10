@@ -45,11 +45,12 @@ The optional groups in `scripts/patches/` come from:
 - `1004`: Dawn Wine `dwproton-11.0-4`
   (<https://dawn.wine/dawn-winery/dwproton>), Wine patches under
   LGPL-2.1-or-later;
-- `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
-  (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later);
 - `1006`: written for this project to enable the `wdfldr.sys`,
   `wdf01000.sys` and `wpprecorder.sys` modules in the generated `configure`
   script.
+
+HoYoProtect (`1005`) is program-specific and now lives under `game/hoyo/`; it
+is not part of the anti-cheat group.
 
 `performance/`:
 
@@ -58,14 +59,24 @@ The optional groups in `scripts/patches/` come from:
   by the BDIH `wine-build` patch set. Vintner rebased the `start_main_thread()`
   hunk onto Wine 11.23 and regenerated the server protocol headers.
 
-`game/`:
+`game/` (program-specific; apply order in `game/manifest`):
 
+- `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
+  `hoyo/0015` (repository MIT; the patch modifies Wine code under
+  LGPL-2.1-or-later) — HoYoProtect service/device stubs;
 - `1100`: BDIH `wine-build` `hoyo/0007`, which already includes `hoyo/0008`
   (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later).
   Vintner rebased the `CreateProcessInternalW` declaration hunk onto Wine
   11.23;
 - `1101`: BDIH `wine-build` `hoyo/0010` (same terms), applied after `1100`;
-- `1102`: BDIH `wine-build` `steam/0012` (same terms).
+- `1102`: BDIH `wine-build` `steam/0012` (same terms);
+- `1200`: BDIH `wine-build` `hoyo/0001`, originally Dawn Winery commit
+  `d213e972` (repository MIT; Wine patch under LGPL-2.1-or-later);
+- `1201`: BDIH `wine-build` `hoyo/0009` (same terms), applied after `1200`;
+- `1210`: Dawn Winery `_dw` commit `46f09637` (Wine patch under
+  LGPL-2.1-or-later);
+- `1220`: Dawn Winery `_dw` commit `4d4e006f` (same terms);
+- `1230`: Dawn Winery `_dw` commit `eafb9319` (same terms).
 
 The `game` group is a launcher compatibility helper, not a general Wine
 improvement. It is disabled unless explicitly selected. The base build is the
@@ -93,8 +104,11 @@ Proton patch set; Proton is the preferred source for any new patch.
   branch (`1f430f1c`, `03cacd05`, `52a939ef`, `612f4dbc`); `1004` remains a
   snapshot of the older `dwproton-11.0-4` (commit `466b7879`). Both are under
   Wine's LGPL-2.1-or-later terms.
-- Dawn's per-game commits are a reference, not applied code. The
-  `1001`-`1004` patches are the only Dawn code redistributed here.
+- Dawn's per-game commits are a reference, not applied code, except for the
+  vendored program patches `1210` (`46f09637`), `1220` (`4d4e006f`) and `1230`
+  (`eafb9319`). The `1001`–`1004` patches and those three program patches are
+  the only Dawn code redistributed here. All are under Wine's
+  LGPL-2.1-or-later terms.
 - The `dawn-signed` project signs Windows PE binaries with a custom root CA.
   Vintner does not use or redistribute those builds: the approach requires
   trusting a third-party CA and is not a clean Wine fix.

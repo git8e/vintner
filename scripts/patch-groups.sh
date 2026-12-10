@@ -4,7 +4,7 @@
 # A group is a directory under scripts/patches/:
 #   anticheat/    anti-cheat and kernel-driver compatibility
 #   performance/  general performance features (msync)
-#   game/         game-launcher specific routing and arguments
+#   game/         program-specific launcher/game patches, stored per program
 #
 # Select groups at build time with the comma-separated PATCH_EXTRAS
 # environment variable (for example "anticheat,game"). An empty value builds
@@ -63,7 +63,9 @@ patch_extras_slug() {
     fi
 }
 
-# Print the patch files of one group, in apply order.
+# Print the patch files of one group, in apply order. A group may provide a
+# manifest file listing relative paths; otherwise its top-level files are
+# sorted. Nested program directories under game/ are ordered by that manifest.
 patch_files_for_group() {
     local root="$1" group="$2" dir
 
@@ -72,7 +74,20 @@ patch_files_for_group() {
         echo "missing patch group directory: $dir" >&2
         return 1
     fi
-    find "$dir" -maxdepth 1 -type f \( -name '*.patch' -o -name '*.diff' \) | LC_ALL=C sort
+    if [ -f "$dir/manifest" ]; then
+        while IFS= read -r rel; do
+            case "$rel" in
+                ''|'#'*) continue ;;
+            esac
+            [ -f "$dir/$rel" ] || {
+                echo "missing patch listed in $dir/manifest: $rel" >&2
+                return 1
+            }
+            printf '%s/%s\n' "$dir" "$rel"
+        done < "$dir/manifest"
+    else
+        find "$dir" -maxdepth 1 -type f \( -name '*.patch' -o -name '*.diff' \) | LC_ALL=C sort
+    fi
 }
 
 # has_patch_group <normalized-extras> <group>

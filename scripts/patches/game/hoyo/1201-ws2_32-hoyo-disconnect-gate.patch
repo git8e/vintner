@@ -1,0 +1,89 @@
+Source: Bob-Ddong-Iri-Hoyo/wine-build, patches/winehq-11.11/hoyo/0009-ws2_32-hoyo-disconnect-gate.patch. Program scope: StarRail/Genshin/YuanShen/ZZZ, opt-in via WINE_ENABLE_DISCONNECT=1.
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: fabyday <28583613+fabyday@users.noreply.github.com>
+Date: Wed, 24 Jun 2026 00:00:00 +0900
+Subject: [PATCH] HACK: ws2_32: Add HoYo startup disconnect gate
+
+Star Rail sometimes needs the first dispatch request to fail while the
+rest of the system remains online. This adds a process-local gate that
+fails connect attempts for HoYo game executables during startup when
+WINE_ENABLE_DISCONNECT=1 is set.
+---
+ dlls/ws2_32/socket.c | 48 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 48 insertions(+)
+
+diff --git a/dlls/ws2_32/socket.c b/dlls/ws2_32/socket.c
+index e47f392c32d..e47f392c32d 100644
+--- a/dlls/ws2_32/socket.c
++++ b/dlls/ws2_32/socket.c
+@@ -1365,6 +1365,50 @@ int WINAPI closesocket( SOCKET s )
+     return 0;
+ }
+ 
++static BOOL hoyo_disconnect_gate_active(void)
++{
++    static volatile char cache = -1;
++    static int seconds;
++    static ULONGLONG started;
++    BOOL ret = cache;
++
++    if (ret == -1)
++    {
++        const WCHAR *p, *name = NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer;
++        const char *env = getenv("WINE_ENABLE_DISCONNECT");
++        const char *seconds_env = getenv("WINE_HOYO_DISCONNECT_SECONDS");
++
++        if ((p = wcsrchr(name, '/')))
++            name = p + 1;
++        if ((p = wcsrchr(name, '\\')))
++            name = p + 1;
++
++        ret = (env && atoi(env)) &&
++              (!wcsicmp(name, L"StarRail.exe") ||
++               !wcsicmp(name, L"GenshinImpact.exe") ||
++               !wcsicmp(name, L"YuanShen.exe") ||
++               !wcsicmp(name, L"ZenlessZoneZero.exe"));
++        if (ret)
++        {
++            seconds = seconds_env ? atoi(seconds_env) : 20;
++            if (seconds <= 0) ret = FALSE;
++            else started = GetTickCount64();
++        }
++        cache = ret;
++    }
++
++    return ret && GetTickCount64() - started < (ULONGLONG)seconds * 1000;
++}
++
++static BOOL hoyo_disconnect_gate_connect(void)
++{
++    if (!hoyo_disconnect_gate_active()) return FALSE;
++
++    TRACE("HACK: blocking connect while WINE_ENABLE_DISCONNECT gate is active\n");
++    SetLastError( WSAENETUNREACH );
++    return TRUE;
++}
++
+ 
+ /***********************************************************************
+  *      connect   (ws2_32.4)
+@@ -1380,6 +1424,8 @@ int WINAPI connect( SOCKET s, const struct sockaddr *addr, int len )
+ 
+     TRACE( "socket %#Ix, addr %s, len %d\n", s, debugstr_sockaddr(addr), len );
+ 
++    if (hoyo_disconnect_gate_connect()) return -1;
++
+     if (!(sync_event = get_sync_event())) return -1;
+ 
+     if (!(params = malloc( sizeof(*params) + len )))
+@@ -1430,6 +1476,8 @@ static BOOL WINAPI WS2_ConnectEx( SOCKET s, const struct sockaddr *name, int nam
+     TRACE( "socket %#Ix, ptr %p %s, length %d, send_buffer %p, send_len %lu, overlapped %p\n",
+            s, name, debugstr_sockaddr(name), namelen, send_buffer, send_len, overlapped );
+ 
++    if (hoyo_disconnect_gate_connect()) return FALSE;
++
+     if (!overlapped)
+     {
+         SetLastError( WSA_INVALID_PARAMETER );
+-- 
+2.53.0

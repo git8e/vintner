@@ -1,0 +1,13 @@
+Source: Dawn Winery wine-dwproton commit eafb9319. Motivated by Hololive Dreams; sets Control\SystemStartOptions to NOEXECUTE=OPTIN.
+diff --git a/loader/wine.inf.in b/loader/wine.inf.in
+index 32d42abaf90..2a480d58730 100644
+--- a/loader/wine.inf.in
++++ b/loader/wine.inf.in
+@@ -471,6 +471,7 @@ HKLM,Software\Microsoft\DirectPlay\Service Providers\Serial Connection For Direc
+ HKLM,Software\Microsoft\DirectPlay\Service Providers\Serial Connection For DirectPlay,"Path",,"dpmodemx.dll"
+ 
+ [SessionMgr]
++HKLM,%Control%,"SystemStartOptions",,"NOEXECUTE=OPTIN"
+ HKLM,%Control%\Session Manager,CriticalSectionTimeout,0x00040002,0x00278d00
+ HKLM,%Control%\Session Manager,GlobalFlag,0x00040002,0
+ HKLM,%Control%\Session Manager,HeapDeCommitFreeBlockThreshold,0x00040002,0

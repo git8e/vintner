@@ -95,17 +95,37 @@ else
 fi
 
 KERNELBASE="$WINE/lib/wine/x86_64-windows/kernelbase.dll"
+KERNEL32="$WINE/lib/wine/x86_64-windows/kernel32.dll"
+WS2_32="$WINE/lib/wine/x86_64-windows/ws2_32.dll"
+WINTRUST="$WINE/lib/wine/x86_64-windows/wintrust.dll"
 if has_group game; then
   has_wide_string "$KERNELBASE" "WINE_HOYO_STUB" \
     || fail "kernelbase.dll has no HoYoPlay routing (game selected but 1100 did not apply)"
+  has_wide_string "$KERNELBASE" "WINE_HOYO_GENSHIN_ARGS" \
+    || fail "kernelbase.dll has no Genshin argument routing (game selected but 1101 did not apply)"
   has_wide_string "$KERNELBASE" "--no-sandbox" \
     || fail "kernelbase.dll has no Steam CEF defaults (game selected but 1102 did not apply)"
-  echo "ok: HoYoPlay routing + Steam CEF arguments compiled in"
+  has_wide_string "$KERNELBASE" "HoYoProtect" \
+    || fail "kernelbase.dll has no HoYoProtect stubs (game selected but 1005 did not apply)"
+  strings "$WS2_32" | grep -q "WINE_ENABLE_TIMEOUT_FIX" \
+    || fail "ws2_32.dll has no HoYo timeout gate (game selected but 1200 did not apply)"
+  strings "$WS2_32" | grep -q "WINE_ENABLE_DISCONNECT" \
+    || fail "ws2_32.dll has no HoYo disconnect gate (game selected but 1201 did not apply)"
+  strings "$WINTRUST" | grep -q "WINE_DISABLE_CRYPTSTUB" \
+    || fail "wintrust.dll has no Star Rail catalog stub (game selected but 1210 did not apply)"
+  has_wide_string "$KERNEL32" "PROTON_ENABLE_INT3_HACK" \
+    || fail "kernel32.dll has no dispatcher stub (game selected but 1220 did not apply)"
+  grep -q "SystemStartOptions.*NOEXECUTE=OPTIN" "$WINE_INF" \
+    || fail "wine.inf has no SystemStartOptions (game selected but 1230 did not apply)"
+  echo "ok: per-program HoYo/Steam/Star Rail/Endfield/Hololive patches compiled in"
 else
   if has_wide_string "$KERNELBASE" "WINE_HOYO_STUB"; then
     fail "kernelbase.dll contains HoYoPlay routing in a base build (game was not selected)"
   fi
-  echo "ok: no game-specific routing in base build"
+  if has_wide_string "$KERNELBASE" "HoYoProtect"; then
+    fail "kernelbase.dll contains HoYoProtect stubs in a base build (game was not selected)"
+  fi
+  echo "ok: no program-specific routing in base build"
 fi
 
 if [ "$DXMT_VERSION" != "none" ]; then

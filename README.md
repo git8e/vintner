@@ -43,13 +43,17 @@ no anti-cheat, msync or game-specific patches, but it is not an unmodified
 upstream build: the recipe and DXMT exports are required for the runtime. The
 `extras` input adds optional groups:
 
-- `anticheat`: the KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
-  `wpprecorder.sys`), the `RtlWalkFrameChain` guard, HoYoProtect stubs and the
-  Rosetta executable-page fix;
+- `anticheat`: the general KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
+  `wpprecorder.sys`), the `RtlWalkFrameChain` guard and the Rosetta
+  executable-page fix;
 - `performance`: msync, which is compiled in but opt-in at runtime (start both
   the client and `wineserver` with `WINEMSYNC=1`);
-- `game`: HoYoPlay child-process routing, Genshin launch arguments and Steam
-  CEF defaults.
+- `game`: all program-specific patches. They are stored per title under
+  `scripts/patches/game/<program>/` so they can be reviewed and replaced
+  independently. The group currently covers HoYoPlay routing, Genshin launch
+  arguments, Steam CEF defaults, HoYoProtect and HoYo network workarounds,
+  Star Rail catalog stubs, Endfield dispatcher stubs and Hololive Dreams
+  `SystemStartOptions`.
 
 The base runtime is the default and the recommended first choice. Proton runs
 many games without per-game patches, so the groups are compatibility
@@ -73,7 +77,7 @@ weekly on Monday.
 | `runner` | `macos-15-intel` or `macos-26-intel` (x86_64 only) |
 | `overlay_ref` | Test a `Gcenx/macports-wine` commit or branch instead of the vendored snapshot |
 | `crossover_version` | CodeWeavers source drop used by the `crossover` flavor |
-| `extras` | Comma-separated optional experimental groups: `anticheat`, `performance`, `game`. Empty = base runtime (recommended) |
+| `extras` | Comma-separated optional experimental groups: `anticheat`, `performance`, `game`. Empty = base runtime (recommended). `game` means all program-specific patches |
 
 Normal builds use the Gcenx recipe and patches vendored in
 `vendor/macports-wine`, pinned to a committed revision. They do not clone a
@@ -106,7 +110,10 @@ Keys, invalidation rules and runner permissions are described in
 [docs/CACHING.md](docs/CACHING.md). Build and packaging details, runner limits
 and troubleshooting are in [docs/BUILD.md](docs/BUILD.md). Patch provenance,
 including the optional groups, is documented in
-[docs/PATCHES.md](docs/PATCHES.md).
+[docs/PATCHES.md](docs/PATCHES.md); the source inventory and rejected work are
+in [docs/SOURCES.md](docs/SOURCES.md) and [docs/ARCHIVE.md](docs/ARCHIVE.md).
+Program-specific patches have their own
+[README](scripts/patches/game/README.md).
 
 ## Consuming a release
 
@@ -178,13 +185,18 @@ scripts/
   build-macports.sh     # devel / staging / stable
   build-crossover.sh    # CodeWeavers source tree
   package.sh            # self-containment, DXMT, signing, tarball
+  check-catalog.py      # keeps catalog.json and the patch tree in sync
   verify.sh             # artifact checks, including patch-group purity
-  patches/              # 0014 / 0015 base; anticheat/, performance/, game/
+  patches/              # 0014 / 0015 base; anticheat/, performance/,
+                        # game/<program>/ with an explicit apply-order manifest
 vendor/
   macports-wine/        # pinned Gcenx recipe + its patches
 docs/
   BUILD.md              # pipeline details, limits, troubleshooting
   CACHING.md            # cache design
+  PATCHES.md            # active patch layers and sources
+  SOURCES.md            # data-source inventory and adoption decisions
+  ARCHIVE.md            # rejected/deferred patches and reasons
 NOTICE.md               # sources and licenses
 ```
 
