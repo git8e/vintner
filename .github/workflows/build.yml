@@ -329,13 +329,13 @@ jobs:
             if [ -n "${PATCH_EXTRAS:-}" ]; then
               echo "- Optional patch groups: ${PATCH_EXTRAS}"
               case ",${PATCH_EXTRAS}," in
-                *",anticheat,"*) echo "  - anticheat: 18947, KMDF stack (wdfldr/wdf01000/wpprecorder), RtlWalkFrameChain guard, HoYoProtect stubs" ;;
+                *",anticheat,"*) echo "  - anticheat: 18947, KMDF stack (wdfldr/wdf01000/wpprecorder), RtlWalkFrameChain guard" ;;
               esac
               case ",${PATCH_EXTRAS}," in
                 *",performance,"*) echo "  - performance: msync (opt-in with WINEMSYNC=1)" ;;
               esac
               case ",${PATCH_EXTRAS}," in
-                *",game,"*) echo "  - game: HoYoPlay routing, Genshin launch args, Steam CEF defaults" ;;
+                *",game,"*) echo "  - game: all program patches (HoYoProtect, HoYoPlay/Genshin/Steam, HoYo network, Star Rail, Endfield, Hololive)" ;;
               esac
             else
               echo "- Optional patch groups: none (base build)"
