@@ -35,6 +35,13 @@ alone. The consuming app installs the shared framework and patches
 `winegstreamer.so`; bundling ~350 MB into every runtime would just be deleted
 again.
 
+## Choosing a profile
+
+Build `extras=""` first. Proton runs many games with unpatched Wine, so the
+optional groups are not a default requirement. Add one group only for a
+reproducible failure, and keep the result marked as an experiment; the base
+artifact is the one marked `recommended` in its manifest entry.
+
 ## The two DXMT patches
 
 CodeWeavers 26.3.0's Wine 11.0 tree neither exports `macdrv_functions` nor has
