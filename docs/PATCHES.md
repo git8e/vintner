@@ -76,8 +76,8 @@ wine-11.23-devel-anticheat-game-performance-dxmt-0.81
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
-| `0014-winemac-DXMT-export.diff` | CodeWeavers CrossOver 26.3.0 (hack 22435), via `riverfog7/macports-wine` | Export the 80-byte `macdrv_functions` table from `winemac.so` so DXMT can create Metal views |
-| `0015-winemetal-new-stub.diff` | `riverfog7/macports-wine` | Add the `winemetal.dll` stub module that DXMT's PE module replaces |
+| `0014-winemac-DXMT-export.diff` | CodeWeavers CrossOver 26.3.0 (hack 22435), via `riverfog7/macports-wine`; ported to WineHQ 11.23 | Export the 80-byte `macdrv_functions` table from `winemac.so` so DXMT can create Metal views |
+| `0015-winemetal-new-stub.diff` | `riverfog7/macports-wine`; `configure` regenerated for WineHQ 11.23 | Add the `winemetal.dll` stub module that DXMT's PE module replaces |
 
 `0014` and `0015` are installed as `0900` and `0901` so they cannot collide with
 the numbered CrossOver patches already in the Gcenx Portfile.

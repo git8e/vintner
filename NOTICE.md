@@ -25,11 +25,12 @@ provided as-is.
 
 ## Patches
 
-`scripts/patches/0014-*.diff` and `0015-*.diff` are byte-for-byte copies from
+`scripts/patches/0014-*.diff` and `0015-*.diff` are derived from
 [`riverfog7/macports-wine`](https://github.com/riverfog7/macports-wine)
 (`emulators/wine-stable/files/`), originally from CodeWeavers' CrossOver patches
-(hack 22435) ported to WineHQ 11.x. Wine patches are distributed under Wine's
-LGPL terms.
+(hack 22435), and have been ported to WineHQ 11.23 (Cocoa type names, the
+`macdrv_client_surface_create()` helper and the generated `configure` file).
+Wine patches are distributed under Wine's LGPL terms.
 
 The optional groups in `scripts/patches/` come from:
 
