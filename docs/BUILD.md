@@ -54,8 +54,10 @@ insertion anchor is
 ## MacPorts route (devel / staging / stable)
 
 1. Clone `Gcenx/macports-wine`, optionally pinned to `overlay_ref`.
-2. Add the two patches, then `port sync`.
-3. `sudo port install wine-devel +gstreamer`.
+2. Add the base patches and the selected optional groups, then put the overlay
+   **first** in `sources.conf` and run `port sync`.
+3. `sudo port install wine-devel +gstreamer`. MacPorts must build the overlay's
+   Portfile, not a stock binary archive.
 4. Copy only `bin/*`, `lib/wine/*` and `share/wine/*` from `port contents`
    (that tree already contains the mono/gecko and fonts installed by MacPorts).
 5. Hand the stage to `package.sh`.
@@ -63,6 +65,13 @@ insertion anchor is
 The version comes from the Portfile's `github.setup` line. `resolve.sh` reads
 the same line, so "nothing changed upstream" does not depend on an extra
 version file.
+
+**Source order matters.** MacPorts resolves a port name from the first source
+in `sources.conf`. If the overlay is appended after the default source, the
+stock `wine-devel` wins and the build silently lacks `macdrv_functions` and the
+optional groups. The workflow prepends the overlay and asserts that
+`port info --version wine-devel` matches the resolved Wine version before
+building.
 
 ## CodeWeavers route (crossover)
 
@@ -100,6 +109,8 @@ Limits:
 | Symptom | Cause |
 | --- | --- |
 | `winemac.so does not export macdrv_functions` | patch missing from the Portfile, or `port sync` used a stale index |
+| `port index resolves wine-devel to '11.18', expected 11.23` | the overlay is not first in `sources.conf`, so the stock port won |
+| `expected Wine 11.23, got: wine-11.18` | a stock binary archive was installed instead of the local Portfile |
 | `winemetal.dll still looks like the Wine stub` | 0015 not applied, or the DXMT tarball layout changed |
 | `runtime references host-only paths` | a dylib was not collected; add its name to the allowlist in `package.sh` |
 | `wine --version` fails | missing dylib (`DYLD_PRINT_LIBRARIES=1`) or a broken signature |
@@ -112,7 +123,9 @@ Limits:
   skipped).
 - **DXMT**: `dxmt=auto` follows the latest stable release; pin a version to
   freeze it.
-- **Patches**: replace the files in `scripts/patches/`. The patch hash changes,
-  so the caches invalidate automatically.
+- **Patches**: replace the files in `scripts/patches/` or add one to a group.
+  The patch hash changes, so the caches invalidate automatically. Remember that
+  `PATCH_EXTRAS` is part of the cache keys and the release tag, so the base and
+  group builds never overwrite each other.
 - **Packaging logic**: after changing `package.sh`, bump `PACKAGE_VERSION` in the
   workflow, otherwise layer 1 keeps serving the old artifact.

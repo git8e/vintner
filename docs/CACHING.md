@@ -13,8 +13,8 @@ The `resolve` job (`ubuntu-latest`, tens of seconds) does two things:
 2. Read the latest stable DXMT release from the GitHub API, download it and
    compute its sha256.
 
-It assembles the tag `wine-<wine>-<flavor>[-dxmt-<dxmt>]` and checks it with
-`gh release view`. If the release exists and `force=false`,
+It assembles the tag `wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>]` and
+checks it with `gh release view`. If the release exists and `force=false`,
 `should_build=false` and the `build` job never starts.
 
 This is the normal path for the weekly schedule: no upstream change means no
@@ -24,7 +24,7 @@ work at all.
 
 - Path: `$RUNNER_TEMP/out` (contains `wine/`, the tarball, the sidecar and
   `build-info.json`)
-- Key: `wine-out-<os>-<macOS major>-<wine>-<Portfile revision>-<flavor>-<gstreamer>-<dxmt>-<patch hash>-pkg<PACKAGE_VERSION>`
+- Key: `wine-out-<os>-<macOS major>-<wine>-<Portfile revision>-<flavor>-<gstreamer>-<groups>-<dxmt>-<patch hash>-pkg<PACKAGE_VERSION>`
 - On hit: skip disk cleanup, MacPorts, compile and packaging; only `verify.sh`
   plus upload/publish, about 2 minutes.
 
@@ -43,6 +43,11 @@ run followed by a real publish.
   `PACKAGE_VERSION`
 - On hit: skip compilation; only DXMT injection, self-containment, packaging
   and verification.
+
+`<groups>` is the normalized comma-separated `PATCH_EXTRAS` list, or `base`
+when it is empty. It is part of layers 1 and 2 so a base build never reuses a
+tree with `wdfldr.sys`, msync or the game patches compiled in. The MacPorts
+prefix (layer 3) is shared: the dependencies do not depend on the selection.
 
 When it helps: only packaging or signing changed, or the previous run failed
 after the build succeeded.

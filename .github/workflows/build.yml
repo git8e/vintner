@@ -47,13 +47,18 @@ on:
         description: 'CrossOver source drop version (crossover flavor only)'
         type: string
         default: '26.3.0'
+      extras:
+        description: 'Optional patch groups: anticheat,performance,game (empty = base / pure Wine)'
+        type: string
+        default: ''
   schedule:
     # Weekly: picks up new Wine/DXMT releases automatically. Does nothing when
     # the matching release already exists.
     - cron: '0 4 * * 1'
 
 concurrency:
-  group: wine-build-${{ github.ref }}
+  # Different patch groups build independently; the same group still serialises.
+  group: wine-build-${{ github.ref }}-${{ github.event.inputs.extras || 'base' }}
   cancel-in-progress: false
 
 permissions:
@@ -73,6 +78,7 @@ jobs:
       dxmt_version: ${{ steps.resolve.outputs.dxmt_version }}
       dxmt_url: ${{ steps.resolve.outputs.dxmt_url }}
       dxmt_sha256: ${{ steps.resolve.outputs.dxmt_sha256 }}
+      patch_extras: ${{ steps.resolve.outputs.patch_extras }}
       tag: ${{ steps.resolve.outputs.tag }}
       should_build: ${{ steps.resolve.outputs.should_build }}
     steps:
@@ -87,6 +93,7 @@ jobs:
           OVERLAY_REF: ${{ inputs.overlay_ref }}
           FORCE: ${{ inputs.force || 'false' }}
           CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
+          PATCH_EXTRAS: ${{ inputs.extras }}
         run: bash scripts/resolve.sh
 
   build:
@@ -103,6 +110,7 @@ jobs:
       DXMT_VERSION: ${{ needs.resolve.outputs.dxmt_version }}
       DXMT_URL: ${{ needs.resolve.outputs.dxmt_url }}
       DXMT_SHA256: ${{ needs.resolve.outputs.dxmt_sha256 }}
+      PATCH_EXTRAS: ${{ needs.resolve.outputs.patch_extras }}
       OVERLAY_REF: ${{ inputs.overlay_ref }}
       CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
       RUNNER_LABEL: ${{ inputs.runner || 'macos-15-intel' }}
@@ -128,7 +136,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/out
-          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
+          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_extras || 'base' }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
 
       - name: Free disk space
         if: steps.out-cache.outputs.cache-hit != 'true'
@@ -219,7 +227,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/stage
-          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ steps.patchhash.outputs.sha }}
+          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_extras || 'base' }}-${{ steps.patchhash.outputs.sha }}
 
       - name: Prepare overlay
         id: overlay
@@ -232,9 +240,30 @@ jobs:
           fi
           bash scripts/prepare-overlay.sh "$RUNNER_TEMP/macports-wine"
           echo "sha=$(git -C "$RUNNER_TEMP/macports-wine" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          sudo sed -i '' '/^file:\/\/.*\/macports-wine$/d' /opt/local/etc/macports/sources.conf
-          echo "file://$RUNNER_TEMP/macports-wine" | sudo tee -a /opt/local/etc/macports/sources.conf
+          # The overlay must come first: MacPorts resolves duplicate port names
+          # from the first source in sources.conf. Appending it let the stock
+          # (unpatched) wine-devel port win, which silently produced a runtime
+          # without the DXMT export or the optional groups.
+          CONF=/opt/local/etc/macports/sources.conf
+          TMP="$RUNNER_TEMP/sources.conf"
+          {
+            echo "file://$RUNNER_TEMP/macports-wine"
+            sudo sed '/^file:\/\/.*\/macports-wine$/d' "$CONF"
+          } > "$TMP"
+          sudo cp "$TMP" "$CONF"
+          /opt/local/bin/portindex -q "$RUNNER_TEMP/macports-wine" 2>/dev/null || true
           sudo /opt/local/bin/port -q sync
+          case "$FLAVOR" in
+            devel)   PORT_NAME=wine-devel ;;
+            staging) PORT_NAME=wine-staging ;;
+            stable)  PORT_NAME=wine-stable ;;
+          esac
+          FOUND_VERSION="$(/opt/local/bin/port -q info --version "$PORT_NAME" 2>/dev/null | tail -1 || true)"
+          if [ "$FOUND_VERSION" != "$WINE_VERSION" ]; then
+            echo "port index resolves $PORT_NAME to '$FOUND_VERSION', expected $WINE_VERSION" >&2
+            echo "check that the local overlay is first in /opt/local/etc/macports/sources.conf" >&2
+            exit 1
+          fi
 
       # Layer 3: dependencies are cached, so normally only Wine compiles here.
       - name: Build Wine
@@ -256,6 +285,7 @@ jobs:
         if: steps.out-cache.outputs.cache-hit != 'true'
         env:
           OVERLAY_SHA: ${{ steps.overlay.outputs.sha || 'unknown' }}
+          TAG: ${{ needs.resolve.outputs.tag }}
         run: bash scripts/package.sh "$RUNNER_TEMP/stage" "$RUNNER_TEMP/out"
 
       - name: Verify runtime
@@ -286,8 +316,19 @@ jobs:
             echo "Wine ${WINE_VERSION} (${FLAVOR}) for macOS x86_64."
             echo
             echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
-            if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
-              echo "- Compatibility tier: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs, msync (opt-in with WINEMSYNC=1)"
+            if [ -n "${PATCH_EXTRAS:-}" ]; then
+              echo "- Optional patch groups: ${PATCH_EXTRAS}"
+              case ",${PATCH_EXTRAS}," in
+                *",anticheat,"*) echo "  - anticheat: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs" ;;
+              esac
+              case ",${PATCH_EXTRAS}," in
+                *",performance,"*) echo "  - performance: msync (opt-in with WINEMSYNC=1)" ;;
+              esac
+              case ",${PATCH_EXTRAS}," in
+                *",game,"*) echo "  - game: HoYoPlay routing, Genshin launch args, Steam CEF defaults" ;;
+              esac
+            else
+              echo "- Optional patch groups: none (base build)"
             fi
             echo "- DXMT: ${DXMT_VERSION}"
             echo "- Built from WineHQ sources with the Gcenx MacPorts recipe."

@@ -5,14 +5,50 @@ Vintner applies patches in three layers:
 1. the upstream Gcenx MacPorts recipe and its own patches;
 2. `0900-winemac-DXMT-export.diff` and `0901-winemetal-new-stub.diff`, which
    the DXMT runtime needs;
-3. the `11.23` compatibility tier described here.
+3. optional patch groups selected at build time.
 
-The compatibility tier is currently applied to the `devel` flavor only. The
-`staging` flavor overlays its own patch set on the same files and has not been
-validated with this tier yet; `stable` (Wine 11.0) needs a different set
-because most of the kernel-driver work below is not upstream there.
+The base build (empty `PATCH_EXTRAS`) contains layers 1 and 2 only. It does not
+contain anti-cheat, msync or game-specific code. The optional groups exist only
+for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable` or
+`crossover` fails instead of producing a mislabeled runtime.
 
-## Applied patches
+## Selecting groups
+
+The workflow input is a comma-separated list:
+
+```text
+extras = ""                              # base runtime
+extras = "anticheat"                     # anti-cheat / kernel-driver APIs
+extras = "performance"                   # msync
+extras = "game"                          # HoYoPlay routing + Steam CEF args
+extras = "anticheat,performance,game"    # all optional groups
+```
+
+Locally, set `PATCH_EXTRAS` for `prepare-overlay.sh`, `package.sh` and
+`verify.sh`. The groups are applied in numeric order regardless of the order in
+the input; release tags list them alphabetically:
+
+```text
+wine-11.23-devel-dxmt-0.81
+wine-11.23-devel-anticheat-dxmt-0.81
+wine-11.23-devel-anticheat-game-performance-dxmt-0.81
+```
+
+## Base patches
+
+| Patch | Source | Purpose |
+| --- | --- | --- |
+| `0014-winemac-DXMT-export.diff` | CodeWeavers CrossOver 26.3.0 (hack 22435), via `riverfog7/macports-wine` | Export the 80-byte `macdrv_functions` table from `winemac.so` so DXMT can create Metal views |
+| `0015-winemetal-new-stub.diff` | `riverfog7/macports-wine` | Add the `winemetal.dll` stub module that DXMT's PE module replaces |
+
+`0014` and `0015` are installed as `0900` and `0901` so they cannot collide with
+the numbered CrossOver patches already in the Gcenx Portfile.
+
+## `anticheat` group
+
+These patches supply kernel-driver and anti-cheat APIs that Wine does not
+implement. They do not bypass checks; the game and its server still decide
+whether the runtime is accepted.
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
@@ -23,23 +59,50 @@ because most of the kernel-driver work below is not upstream there.
 | `1004-ntdll-Stop-unwinding-on-access-violation.patch` | Dawn Wine `dwproton-11.0-4` | Stop `RtlWalkFrameChain` on an access violation instead of crashing |
 | `1005-hoyoprotect-service-and-device-stubs.patch` | BDIH `wine-build` | Present a working `\Device\HoYoProtect` handle, `DeviceIoControl` result, service and driver load |
 | `1006-configure-wdfldr.patch` | Vintner | Add `dlls/wdfldr.sys` to the generated `configure` so the new module is built |
-| `1007-msync.patch` | CodeWeavers CrossOver 26.3.0, rebased via BDIH | Mach-semaphore fast synchronization in `ntdll` and `wineserver` |
 
 `1001`–`1003` import `wdfldr.sys`, which kernel drivers such as HoYoProtect,
 Denuvo Anti-Cheat and SteelSeries load. `1004` covers anti-cheat and
 obfuscated code that walks a corrupted stack. `1005` covers the HoYoProtect
 initialisation path. `1000` fixes code writes that Rosetta otherwise ignores.
-`1007` replaces wineserver round-trips for events, mutexes and semaphores with
-shared-memory Mach primitives.
 
-msync is compiled in but **inactive by default**. The launcher (or the user)
-must start both the client and `wineserver` with `WINEMSYNC=1`; otherwise Wine
-uses the normal server path. This keeps the default runtime behaviour
-unchanged and lets the new path be validated separately.
+`1006` is needed because MacPorts does not run `autoconf`: it patches the
+generated `configure` script directly. `verify.sh` fails an `anticheat` build
+if `wdfldr.sys` is missing.
 
-These patches do not bypass anti-cheat checks; they only supply APIs that Wine
-does not implement. Whether a game accepts the runtime is decided by the game
-and its server.
+## `performance` group
+
+| Patch | Source | Purpose |
+| --- | --- | --- |
+| `1007-msync.patch` | CodeWeavers CrossOver 26.3.0, forward-ported via BDIH | Mach-semaphore fast synchronization in `ntdll` and `wineserver` |
+
+msync replaces wineserver round-trips for events, mutexes and semaphores with
+shared-memory Mach primitives. It is compiled in but **inactive by default**:
+start both the client and `wineserver` with `WINEMSYNC=1` to use it. Otherwise
+Wine keeps the normal server path. The server and client must agree, or `ntdll`
+exits with an error. `verify.sh` checks that `WINEMSYNC` is present only when
+the `performance` group is selected.
+
+## `game` group
+
+These patches are game-launcher specific and are therefore off by default. They
+are rebased onto Wine 11.23 and apply cleanly after the `anticheat` and
+`performance` groups.
+
+| Patch | Source | Purpose |
+| --- | --- | --- |
+| `1100-kernelbase-hoyoplay-routing.patch` | BDIH `hoyo/0007` (already includes `0008`) | Route HoYoPlay child processes through an external stub and report their PIDs |
+| `1101-kernelbase-genshin-launch-args.patch` | BDIH `hoyo/0010` | Append configured Genshin launch arguments and refine the process matching |
+| `1102-kernelbase-steamwebhelper-args.patch` | BDIH `steam/0012` | Default `steamwebhelper.exe` to `--no-sandbox --in-process-gpu --disable-gpu` |
+
+`1100` writes a `.pid` report and uses `WINE_HOYO_STUB_*` environment variables;
+the default ZZZ target is `C:\windows\system32\steam.exe`. It can terminate the
+parent process when configured to do so. `1102` honours
+`WINE_STEAMWEBHELPER_ARGS` and skips crashpad/host-resolver children. These are
+launcher compatibility helpers, not anti-cheat bypasses. A game that works
+without them should use the base or `anticheat` build instead.
+
+`1101` and `1102` depend on `1100`; do not cherry-pick them into a tree that
+does not have the HoYoPlay routing declarations.
 
 ## Not applied
 
@@ -59,13 +122,15 @@ create duplicate definitions or build failures:
 - `WINEDLLPATH_PREPEND` and the 192-byte `macdrv_functions_t` D3DMetal export,
   which do not match DXMT 0.81's 80-byte table.
 
-The Steam CEF arguments, the HoYoPlay routing patches and the optional Rosetta
-signal patches are tracked separately and are not part of this tier.
+The HoYo network compatibility patches, the Media Foundation patches and the
+optional Rosetta signal patches are still under evaluation and are not part of
+any group yet.
 
 ## Attribution
 
 - CodeWeavers CrossOver sources: <https://www.codeweavers.com/crossover/source>
 - Dawn Wine dwproton: <https://dawn.wine/dawn-winery/dwproton>
 - BDIH wine-build: <https://github.com/Bob-Ddong-Iri-Hoyo/wine-build>
+- `riverfog7/macports-wine`: <https://github.com/riverfog7/macports-wine>
 
 See `NOTICE.md` for licensing details.

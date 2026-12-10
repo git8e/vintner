@@ -2,16 +2,21 @@
 # Resolve what to build, and decide whether it is already published.
 #
 # Env in:  FLAVOR, DXMT (auto|<version>|none), OVERLAY_REF, FORCE,
-#          CROSSOVER_VERSION, GITHUB_REPOSITORY, GH_TOKEN
+#          CROSSOVER_VERSION, PATCH_EXTRAS, GITHUB_REPOSITORY, GH_TOKEN
 # Output:  wine_version, dxmt_version, dxmt_url, dxmt_sha256, tag,
-#          should_build (via $GITHUB_OUTPUT or stdout)
+#          patch_extras, should_build (via $GITHUB_OUTPUT or stdout)
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=patch-groups.sh
+source "$SCRIPT_DIR/patch-groups.sh"
 
 FLAVOR="${FLAVOR:-devel}"
 DXMT_INPUT="${DXMT:-auto}"
 OVERLAY_REF="${OVERLAY_REF:-main}"
 FORCE="${FORCE:-false}"
 CROSSOVER_VERSION="${CROSSOVER_VERSION:-26.3.0}"
+PATCH_EXTRAS_INPUT="${PATCH_EXTRAS:-}"
 REPO="${GITHUB_REPOSITORY:-}"
 
 emit() {
@@ -52,6 +57,18 @@ else
   fi
 fi
 
+PATCH_EXTRAS="$(normalize_patch_extras "$PATCH_EXTRAS_INPUT")"
+if [ -n "$PATCH_EXTRAS" ]; then
+  # The optional groups exist only for the WineHQ 11.23 tree. Applying them to
+  # staging (own patchset) or stable 11.0 would silently produce a broken or
+  # mislabeled runtime, so refuse instead.
+  if [ "$FLAVOR" != "devel" ] || [ "$WINE_VERSION" != "11.23" ]; then
+    echo "resolve: optional patch groups require flavor=devel and Wine 11.23 (got $FLAVOR/$WINE_VERSION)" >&2
+    exit 1
+  fi
+fi
+PATCH_SUFFIX="$(patch_extras_suffix "$PATCH_EXTRAS")"
+
 if [ "$DXMT_INPUT" = "none" ]; then
   DXMT_VERSION="none"
   DXMT_URL=""
@@ -90,7 +107,7 @@ fi
 if [ "$FLAVOR" = "crossover" ]; then
   TAG="wine-${WINE_VERSION}-crossover-${CROSSOVER_VERSION}"
 else
-  TAG="wine-${WINE_VERSION}-${FLAVOR}"
+  TAG="wine-${WINE_VERSION}-${FLAVOR}${PATCH_SUFFIX}"
 fi
 if [ "$DXMT_VERSION" != "none" ]; then
   TAG="${TAG}-dxmt-${DXMT_VERSION}"
@@ -101,11 +118,12 @@ if [ "$FORCE" != "true" ] && [ -n "$REPO" ] && gh release view "$TAG" --repo "$R
   SHOULD_BUILD="false"
 fi
 
-echo "flavor=$FLAVOR wine=$WINE_VERSION dxmt=$DXMT_VERSION tag=$TAG build=$SHOULD_BUILD"
+echo "flavor=$FLAVOR wine=$WINE_VERSION dxmt=$DXMT_VERSION extras=${PATCH_EXTRAS:-base} tag=$TAG build=$SHOULD_BUILD"
 emit wine_version "$WINE_VERSION"
 emit portfile_sha "$PORTFILE_SHA"
 emit dxmt_version "$DXMT_VERSION"
 emit dxmt_url "$DXMT_URL"
 emit dxmt_sha256 "$DXMT_SHA256"
+emit patch_extras "$PATCH_EXTRAS"
 emit tag "$TAG"
 emit should_build "$SHOULD_BUILD"

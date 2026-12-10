@@ -31,7 +31,9 @@ provided as-is.
 (hack 22435) ported to WineHQ 11.x. Wine patches are distributed under Wine's
 LGPL terms.
 
-The Wine 11.23 compatibility tier in `scripts/patches/11.23/` comes from:
+The optional groups in `scripts/patches/` come from:
+
+`anticheat/`:
 
 - `1000`: CodeWeavers CrossOver 26.3.0 source drop (LGPL-2.1-or-later);
 - `1001`-`1004`: Dawn Wine `dwproton-11.0-4`
@@ -40,11 +42,26 @@ The Wine 11.23 compatibility tier in `scripts/patches/11.23/` comes from:
 - `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
   (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later);
 - `1006`: written for this project to enable the new `wdfldr.sys` module in
-  the generated `configure` script;
+  the generated `configure` script.
+
+`performance/`:
+
 - `1007`: CodeWeavers CrossOver 26.3.0 msync (`dlls/ntdll/unix/msync.[ch]`,
   `server/msync.[ch]` and related changes; LGPL-2.1-or-later), forward-ported
   by the BDIH `wine-build` patch set. Vintner rebased the `start_main_thread()`
   hunk onto Wine 11.23 and regenerated the server protocol headers.
+
+`game/`:
+
+- `1100`: BDIH `wine-build` `hoyo/0007`, which already includes `hoyo/0008`
+  (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later).
+  Vintner rebased the `CreateProcessInternalW` declaration hunk onto Wine
+  11.23;
+- `1101`: BDIH `wine-build` `hoyo/0010` (same terms), applied after `1100`;
+- `1102`: BDIH `wine-build` `steam/0012` (same terms).
+
+The `game` group is a launcher compatibility helper, not a general Wine
+improvement. It is disabled unless explicitly selected.
 
 ## Gcenx MacPorts recipe
 

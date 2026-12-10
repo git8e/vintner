@@ -3,15 +3,15 @@
 Reproducible, ready-to-run **macOS Wine runtimes**.
 
 Vintner builds Wine from upstream sources on an Intel macOS runner, applies the
-two patches DXMT needs, bakes a pinned DXMT release into the runtime, and
-publishes a self-contained `tar.xz`. It is a build project, not a launcher: a
+patches DXMT needs (plus optional groups on request), bakes a pinned DXMT
+release into the runtime, and publishes a self-contained `tar.xz`. It is a build project, not a launcher: a
 companion app downloads the tarball and uses it as-is, with no runtime
 injection.
 
 ## What a release contains
 
 ```
-wine-<wine>-<flavor>[-dxmt-<dxmt>].tar.xz
+wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>].tar.xz
 wine-<...>.tar.xz.sha256
 manifest-entry.json        # ready-to-paste entry for a launcher manifest
 ```
@@ -38,9 +38,20 @@ tar -xf wine-*.tar.xz
 WINEPREFIX=$HOME/.wine-test ./wine/bin/wine --version
 ```
 
-`devel` builds include the Wine 11.23 compatibility tier and msync. msync is
-opt-in: start both the client and `wineserver` with `WINEMSYNC=1` to use it;
-otherwise Wine keeps the default server-side synchronization path.
+The base build is Wine plus the Gcenx recipe and the DXMT patches. It contains
+no anti-cheat, msync or game-specific patches. The `extras` input adds optional
+groups:
+
+- `anticheat`: `wdfldr.sys`, the `RtlWalkFrameChain` guard, HoYoProtect stubs
+  and the Rosetta executable-page fix;
+- `performance`: msync, which is compiled in but opt-in at runtime (start both
+  the client and `wineserver` with `WINEMSYNC=1`);
+- `game`: HoYoPlay child-process routing, Genshin launch arguments and Steam
+  CEF defaults.
+
+The optional groups are available for `devel` 11.23 only. Requesting them for
+`staging`, `stable` or `crossover` fails instead of producing a mislabeled
+runtime.
 
 ## Workflow
 
@@ -57,14 +68,16 @@ weekly on Monday.
 | `runner` | `macos-15-intel` or `macos-26-intel` (x86_64 only) |
 | `overlay_ref` | Pin the `Gcenx/macports-wine` commit; empty follows the default branch |
 | `crossover_version` | CodeWeavers source drop used by the `crossover` flavor |
+| `extras` | Comma-separated optional groups: `anticheat`, `performance`, `game`. Empty = base runtime |
 
 Release tags:
 
 ```
-wine-<wine>-<flavor>[-dxmt-<dxmt>]
+wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>]
 wine-<wine>-crossover-<crossover>[-dxmt-<dxmt>]
 
 e.g. wine-11.23-devel-dxmt-0.81
+     wine-11.23-devel-anticheat-game-dxmt-0.81
 ```
 
 ## Caching
@@ -82,7 +95,7 @@ the work into four layers, and any hit skips everything below it:
 Keys, invalidation rules and runner permissions are described in
 [docs/CACHING.md](docs/CACHING.md). Build and packaging details, runner limits
 and troubleshooting are in [docs/BUILD.md](docs/BUILD.md). Patch provenance,
-including the verified Wine 11.23 compatibility tier, is documented in
+including the optional groups, is documented in
 [docs/PATCHES.md](docs/PATCHES.md).
 
 ## Consuming a release
@@ -102,13 +115,16 @@ fields:
   "remoteURL": "https://github.com/<owner>/<repo>/releases/download/wine-11.23-devel-dxmt-0.81/wine-11.23-devel-dxmt-0.81.tar.xz",
   "renderBackend": "dxmt",
   "bundledDXMT": true,
+  "patchProfile": "base",
   "archive": { "winePathInArchive": "wine" },
   "recommended": false
 }
 ```
 
 `bundledDXMT: true` tells the consuming app to use the DXMT libraries already
-inside the archive instead of injecting its own.
+inside the archive instead of injecting its own. A group build keeps the same
+shape; `patchProfile` is the comma-separated group list, `track` is for example
+`vintner-devel-anticheat`, and the groups appear in the tag.
 
 GitHub redirects `github.com/.../releases/download/...` to
 `release-assets.githubusercontent.com`. A client that validates only the
@@ -121,19 +137,25 @@ Requires the Xcode Command Line Tools, MacPorts and `llvm-mingw` (from
 MacPorts):
 
 ```sh
-bash scripts/prepare-overlay.sh /tmp/macports-wine
-# add file:///tmp/macports-wine to /opt/local/etc/macports/sources.conf
+# Put the local overlay first: MacPorts resolves duplicate port names from
+# the first source in sources.conf.
+PATCH_EXTRAS=anticheat bash scripts/prepare-overlay.sh /tmp/macports-wine
+# prepend file:///tmp/macports-wine to /opt/local/etc/macports/sources.conf
+sudo portindex -q /tmp/macports-wine
 sudo port sync
 
 FLAVOR=devel GSTREAMER=true bash scripts/build-macports.sh wine-devel /tmp/stage
 
-FLAVOR=devel WINE_VERSION=11.23 DXMT_VERSION=0.81 \
+FLAVOR=devel WINE_VERSION=11.23 DXMT_VERSION=0.81 PATCH_EXTRAS=anticheat \
   DXMT_URL=https://github.com/3Shain/dxmt/releases/download/v0.81/dxmt-v0.81.tar.gz \
   DXMT_SHA256=476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3 \
   bash scripts/package.sh /tmp/stage /tmp/out
 
-bash scripts/verify.sh /tmp/out
+PATCH_EXTRAS=anticheat bash scripts/verify.sh /tmp/out
 ```
+
+Use `PATCH_EXTRAS` consistently for the overlay, package and verify steps. For
+the base runtime, leave it empty or unset.
 
 ## Layout
 
@@ -141,12 +163,12 @@ bash scripts/verify.sh /tmp/out
 .github/workflows/build.yml
 scripts/
   resolve.sh            # versions + "does anything need building?"
-  prepare-overlay.sh    # clone the MacPorts overlay, add the 0014/0015 patches
+  prepare-overlay.sh    # clone the overlay, add the base and selected groups
   build-macports.sh     # devel / staging / stable
   build-crossover.sh    # CodeWeavers source tree
   package.sh            # self-containment, DXMT, signing, tarball
-  verify.sh             # artifact checks
-  patches/              # 0014 / 0015, provenance in README
+  verify.sh             # artifact checks, including patch-group purity
+  patches/              # 0014 / 0015 base; anticheat/, performance/, game/
 docs/
   BUILD.md              # pipeline details, limits, troubleshooting
   CACHING.md            # cache design

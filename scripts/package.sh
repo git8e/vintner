@@ -11,11 +11,16 @@
 #
 # Usage: package.sh <stage-dir> <out-dir>
 # Env:   FLAVOR, WINE_VERSION, DXMT_VERSION, DXMT_URL, DXMT_SHA256,
-#        GSTREAMER, OVERLAY_SHA, RUNNER_LABEL, PREFIX (default /opt/local)
+#        PATCH_EXTRAS, TAG, GSTREAMER, OVERLAY_SHA, RUNNER_LABEL,
+#        PREFIX (default /opt/local)
 set -euo pipefail
 
 STAGE="${1:?usage: package.sh <stage-dir> <out-dir>}"
 OUT="${2:?usage: package.sh <stage-dir> <out-dir>}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=patch-groups.sh
+source "$SCRIPT_DIR/patch-groups.sh"
 
 FLAVOR="${FLAVOR:-devel}"
 WINE_VERSION="${WINE_VERSION:-unknown}"
@@ -24,6 +29,9 @@ GSTREAMER="${GSTREAMER:-false}"
 OVERLAY_SHA="${OVERLAY_SHA:-unknown}"
 RUNNER_LABEL="${RUNNER_LABEL:-unknown}"
 PREFIX="${PREFIX:-/opt/local}"
+PATCH_EXTRAS="$(normalize_patch_extras "${PATCH_EXTRAS:-}")"
+PATCH_PROFILE="${PATCH_EXTRAS:-base}"
+PATCH_SUFFIX="$(patch_extras_suffix "$PATCH_EXTRAS")"
 WORK="${WORK:-$(mktemp -d)}"
 
 WINE="$OUT/wine"
@@ -186,17 +194,18 @@ PATCHES=(
   "0014-winemac-DXMT-export.diff"
   "0015-winemetal-new-stub.diff"
 )
-if [ "$FLAVOR" = "devel" ] && [ "$WINE_VERSION" = "11.23" ]; then
-  PATCHES+=(
-    "1000-ntdll-CW-HACK-18947.diff"
-    "1001-wdfldr-Add-stub-dll.patch"
-    "1002-wdfldr-Semi-implement-WdfVersionBind.patch"
-    "1003-wdfldr-Populate-function-table.patch"
-    "1004-ntdll-Stop-unwinding-on-access-violation.patch"
-    "1005-hoyoprotect-service-and-device-stubs.patch"
-    "1006-configure-wdfldr.patch"
-    "1007-msync.patch"
-  )
+if [ -n "$PATCH_EXTRAS" ]; then
+  for group in anticheat performance game; do
+    case ",$PATCH_EXTRAS," in
+      *",$group,"*) ;;
+      *) continue ;;
+    esac
+    [ -d "$SCRIPT_DIR/patches/$group" ] \
+      || { echo "package.sh: missing patch group directory: $group" >&2; exit 1; }
+    while IFS= read -r file; do
+      PATCHES+=("$(basename "$file")")
+    done < <(patch_files_for_group "$SCRIPT_DIR/patches" "$group")
+  done
 fi
 PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"
 
@@ -206,6 +215,7 @@ cat > "$WINE/share/wine/build-info.json" <<EOF
   "flavor": "${FLAVOR}",
   "wine": "${WINE_VERSION}",
   "dxmt": "${DXMT_VERSION}",
+  "patchProfile": "${PATCH_PROFILE}",
   "gstreamer": ${GSTREAMER},
   "overlay": "${OVERLAY_SHA}",
   "runner": "${RUNNER_LABEL}",
@@ -217,12 +227,15 @@ ${PATCH_JSON}
 EOF
 cp "$WINE/share/wine/build-info.json" "$OUT/build-info.json"
 
-TAG="wine-${WINE_VERSION}-${FLAVOR}"
-if [ "$FLAVOR" = "crossover" ]; then
-  TAG="wine-${WINE_VERSION}-crossover-${CROSSOVER_VERSION:-unknown}"
-fi
-if [ "$DXMT_VERSION" != "none" ]; then
-  TAG="$TAG-dxmt-${DXMT_VERSION}"
+if [ -z "${TAG:-}" ]; then
+  if [ "$FLAVOR" = "crossover" ]; then
+    TAG="wine-${WINE_VERSION}-crossover-${CROSSOVER_VERSION:-unknown}"
+  else
+    TAG="wine-${WINE_VERSION}-${FLAVOR}${PATCH_SUFFIX}"
+  fi
+  if [ "$DXMT_VERSION" != "none" ]; then
+    TAG="$TAG-dxmt-${DXMT_VERSION}"
+  fi
 fi
 
 echo "== packing $TAG.tar.xz"
@@ -233,19 +246,22 @@ echo "== packing $TAG.tar.xz"
 SHA256="$(awk '{print $1}' "$OUT/$TAG.tar.xz.sha256")"
 REPO="${GITHUB_REPOSITORY:-OWNER/REPO}"
 python3 - "$OUT/manifest-entry.json" "$REPO" "$TAG" "$SHA256" \
-  "$WINE_VERSION" "$FLAVOR" "$DXMT_VERSION" <<'PY'
+  "$WINE_VERSION" "$FLAVOR" "$DXMT_VERSION" "$PATCH_PROFILE" <<'PY'
 import json
 import sys
 
-path, repo, tag, sha, wine, flavor, dxmt = sys.argv[1:8]
+path, repo, tag, sha, wine, flavor, dxmt, profile = sys.argv[1:9]
 display = "Wine %s %s" % (wine, flavor)
+if profile != "base":
+    display += " (%s)" % profile
 if dxmt != "none":
     display += " + DXMT %s" % dxmt
 display += " (Vintner)"
 
 entry = {
     "id": tag[len("wine-"):],
-    "track": "vintner-%s" % flavor,
+    "track": "vintner-%s" % flavor if profile == "base"
+             else "vintner-%s-%s" % (flavor, profile.replace(",", "-")),
     "displayName": display,
     "version": wine,
     "revision": 1,
@@ -253,6 +269,7 @@ entry = {
     "remoteURL": "https://github.com/%s/releases/download/%s/%s.tar.xz" % (repo, tag, tag),
     "archive": {"winePathInArchive": "wine"},
     "recommended": False,
+    "patchProfile": profile,
 }
 if dxmt != "none":
     entry["renderBackend"] = "dxmt"

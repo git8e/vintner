@@ -1,0 +1,92 @@
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index 49fdd30..0b6bfe8 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -107,17 +107,6 @@ static enum hoyo_game detect_hoyo_game( const WCHAR *path )
+     return HOYO_GAME_NONE;
+ }
+ 
+-static enum hoyo_game detect_hoyo_game_from_process( const WCHAR *target, const WCHAR *cmdline,
+-                                                     const WCHAR *cur_dir )
+-{
+-    enum hoyo_game game;
+-
+-    if ((game = detect_hoyo_game( target ))) return game;
+-    if ((game = detect_hoyo_game( cmdline ))) return game;
+-    if ((game = detect_hoyo_game( cur_dir ))) return game;
+-    return HOYO_GAME_NONE;
+-}
+-
+ static BOOL is_hoyoplay_path( const WCHAR *path )
+ {
+     return contains_string_i( path, L"\\HoYoPlay\\" ) || contains_string_i( path, L"/HoYoPlay/" );
+@@ -1012,6 +1001,35 @@ static WCHAR *append_args_to_cmdline( const WCHAR *cmdline, const WCHAR *args )
+     return ret;
+ }
+ 
++static const WCHAR *process_image_basename( const WCHAR *filename )
++{
++    const WCHAR *basename = filename, *p;
++
++    if (!filename) return NULL;
++    for (p = filename; *p; ++p)
++    {
++        if (*p == L'\\' || *p == L'/') basename = p + 1;
++    }
++    return basename;
++}
++
++static BOOL is_genshin_process_image( const WCHAR *filename )
++{
++    const WCHAR *basename = process_image_basename( filename );
++
++    return basename && (!lstrcmpiW( basename, L"GenshinImpact.exe" ) ||
++                        !lstrcmpiW( basename, L"YuanShen.exe" ) ||
++                        !lstrcmpiW( basename, L"Genshin.exe" ));
++}
++
++static BOOL is_hoyoplay_process_image( const WCHAR *filename )
++{
++    const WCHAR *basename = process_image_basename( filename );
++
++    return basename && (!lstrcmpiW( basename, L"HYP.exe" ) ||
++                        !lstrcmpiW( basename, L"HoYoPlay.exe" ));
++}
++
+ static WCHAR *append_configured_process_args( const WCHAR *filename, const WCHAR *cmdline )
+ {
+     static const WCHAR default_gpu_args[] = L"--in-process-gpu";
+@@ -1019,12 +1037,14 @@ static WCHAR *append_configured_process_args( const WCHAR *filename, const WCHAR
+     const WCHAR *args = NULL, *kind = NULL;
+ 
+     if (!cmdline) return NULL;
+-    if (contains_string_i( cmdline, L"--in-process-gpu" )) return NULL;
+ 
+-    /* CEF subprocesses already have a process type; only patch the top-level entry. */
+-    if (contains_string_i( cmdline, L"--type=" )) return NULL;
+-
+-    if ((contains_string_i( filename, L"\\steamwebhelper.exe" ) ||
++    if (is_genshin_process_image( filename ))
++    {
++        kind = L"genshin";
++        args = get_process_append_args( L"WINE_HOYO_GENSHIN_ARGS", NULL,
++                                        env_args, ARRAY_SIZE( env_args ) );
++    }
++    else if ((contains_string_i( filename, L"\\steamwebhelper.exe" ) ||
+          contains_string_i( filename, L"/steamwebhelper.exe" ) ||
+          contains_string_i( cmdline, L"steamwebhelper.exe" )))
+     {
+@@ -1032,8 +1052,11 @@ static WCHAR *append_configured_process_args( const WCHAR *filename, const WCHAR
+         args = get_process_append_args( L"WINE_STEAMWEBHELPER_ARGS", NULL,
+                                         env_args, ARRAY_SIZE( env_args ) );
+     }
+-    else if ((is_hoyoplay_path( filename ) || is_hoyoplay_path( cmdline )) &&
+-             !detect_hoyo_game_from_process( filename, cmdline, NULL ))
++    else if (contains_string_i( cmdline, L"--in-process-gpu" ))
++        return NULL;
++    else if (contains_string_i( cmdline, L"--type=" ))
++        return NULL;
++    else if (is_hoyoplay_process_image( filename ))
+     {
+         kind = L"hoyoplay";
+         args = get_process_append_args( L"WINE_HOYOPLAY_ARGS", default_gpu_args,

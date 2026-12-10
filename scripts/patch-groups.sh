@@ -1,0 +1,73 @@
+#!/bin/bash
+# Shared helpers for the optional patch groups.
+#
+# A group is a directory under scripts/patches/:
+#   anticheat/    anti-cheat and kernel-driver compatibility
+#   performance/  general performance features (msync)
+#   game/         game-launcher specific routing and arguments
+#
+# Select groups at build time with the comma-separated PATCH_EXTRAS
+# environment variable (for example "anticheat,game"). An empty value builds
+# the base runtime, which contains no optional patch.
+
+PATCH_GROUP_NAMES="anticheat performance game"
+
+# Print a normalized, sorted, comma-separated group list.
+normalize_patch_extras() {
+    local raw="${1:-}" item result="" old_ifs
+
+    raw="$(printf '%s' "$raw" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+    if [ -z "$raw" ]; then
+        printf '\n'
+        return 0
+    fi
+
+    old_ifs="$IFS"
+    IFS=','
+    set -- $raw
+    IFS="$old_ifs"
+
+    for item in "$@"; do
+        [ -n "$item" ] || continue
+        case " $PATCH_GROUP_NAMES " in
+            *" $item "*) ;;
+            *) echo "unknown patch group: $item (valid: $PATCH_GROUP_NAMES)" >&2; return 1 ;;
+        esac
+        case ",$result," in
+            *",$item,"*) ;;
+            *) result="${result:+$result,}$item" ;;
+        esac
+    done
+
+    printf '%s\n' "$result" | tr ',' '\n' | LC_ALL=C sort | awk 'NF' | paste -sd, -
+}
+
+# Print the tag suffix for a normalized group list: "" or "-anticheat-game".
+patch_extras_suffix() {
+    local extras="$1"
+    if [ -z "$extras" ]; then
+        printf '\n'
+    else
+        printf -- '-%s\n' "$(printf '%s' "$extras" | tr ',' '-')"
+    fi
+}
+
+# Print the patch files of one group, in apply order.
+patch_files_for_group() {
+    local root="$1" group="$2" dir
+
+    dir="$root/$group"
+    if [ ! -d "$dir" ]; then
+        echo "missing patch group directory: $dir" >&2
+        return 1
+    fi
+    find "$dir" -maxdepth 1 -type f \( -name '*.patch' -o -name '*.diff' \) | LC_ALL=C sort
+}
+
+# has_patch_group <normalized-extras> <group>
+has_patch_group() {
+    case ",$1," in
+        *",$2,"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}

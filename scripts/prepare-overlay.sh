@@ -1,15 +1,17 @@
 #!/bin/bash
 # Clone the Gcenx MacPorts overlay at a pinned revision and add the DXMT
-# patches, plus the verified 11.23 compatibility tier, to the wine Portfile.
+# patches plus any selected optional patch groups to the wine Portfile.
 #
 # Usage: prepare-overlay.sh <overlay-dir>
 # Env:   FLAVOR=devel|staging|stable
 #        WINE_VERSION=<resolved version, e.g. 11.23>
+#        PATCH_EXTRAS=<comma-separated groups: anticheat,performance,game>
 #        OVERLAY_REPO=https://github.com/Gcenx/macports-wine.git
 #        OVERLAY_REF=<commit or branch, empty = default branch>
 #
-# The 11.23 tier is only applied to `devel` for now: staging layers its own
-# patchset over the same files and has not been validated with it yet.
+# The optional groups exist only for the WineHQ 11.23 `devel` tree. Staging
+# layers its own patchset over the same files and has not been validated yet,
+# so requesting a group there fails instead of producing a mislabeled build.
 set -euo pipefail
 
 OVERLAY_DIR="${1:?usage: prepare-overlay.sh <overlay-dir>}"
@@ -17,6 +19,14 @@ FLAVOR="${FLAVOR:-devel}"
 OVERLAY_REPO="${OVERLAY_REPO:-https://github.com/Gcenx/macports-wine.git}"
 OVERLAY_REF="${OVERLAY_REF:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=patch-groups.sh
+source "$SCRIPT_DIR/patch-groups.sh"
+PATCH_EXTRAS="$(normalize_patch_extras "${PATCH_EXTRAS:-}")"
+
+if [ -n "$PATCH_EXTRAS" ] && { [ "$FLAVOR" != "devel" ] || [ "${WINE_VERSION:-}" != "11.23" ]; }; then
+  echo "prepare-overlay.sh: optional patch groups require devel + Wine 11.23" >&2
+  exit 1
+fi
 
 case "$FLAVOR" in
   devel | staging)
@@ -44,21 +54,22 @@ echo "overlay at $(git -C "$OVERLAY_DIR" rev-parse HEAD)"
 cp "$SCRIPT_DIR/patches/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
 cp "$SCRIPT_DIR/patches/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"
 
-# Verified on WineHQ 11.23: 18947 (Rosetta code-page invalidation), wdfldr.sys
-# (KMDF driver loader), RtlWalkFrameChain guard and HoYoProtect stubs.
-EXTRA_DIR="$SCRIPT_DIR/patches/11.23"
-EXTRA_PATCHES=""
-if [ "$FLAVOR" = "devel" ] && [ "${WINE_VERSION:-}" = "11.23" ]; then
-  EXTRA_PATCHES="1000-ntdll-CW-HACK-18947.diff \
-    1001-wdfldr-Add-stub-dll.patch \
-    1002-wdfldr-Semi-implement-WdfVersionBind.patch \
-    1003-wdfldr-Populate-function-table.patch \
-    1004-ntdll-Stop-unwinding-on-access-violation.patch \
-    1005-hoyoprotect-service-and-device-stubs.patch \
-    1006-configure-wdfldr.patch \
-    1007-msync.patch"
-  for name in $EXTRA_PATCHES; do
-    cp "$EXTRA_DIR/$name" "$FILES_DIR/$name"
+EXTRA_NAMES=""
+if [ -n "$PATCH_EXTRAS" ]; then
+  # Fixed order keeps 1006 (configure) before 1007, and the game group last;
+  # the group names in the tag are sorted separately.
+  for group in anticheat performance game; do
+    case ",$PATCH_EXTRAS," in
+      *",$group,"*) ;;
+      *) continue ;;
+    esac
+    [ -d "$SCRIPT_DIR/patches/$group" ] \
+      || { echo "prepare-overlay.sh: missing patch group directory: $group" >&2; exit 1; }
+    while IFS= read -r file; do
+      name="$(basename "$file")"
+      cp "$file" "$FILES_DIR/$name"
+      EXTRA_NAMES="${EXTRA_NAMES}${EXTRA_NAMES:+ }$name"
+    done < <(patch_files_for_group "$SCRIPT_DIR/patches" "$group")
   done
 fi
 
@@ -101,8 +112,9 @@ with open(path, "w", encoding="utf-8") as fp:
 PY
 fi
 
-if [ -n "$EXTRA_PATCHES" ] && ! grep -q "1000-ntdll-CW-HACK-18947.diff" "$PORTFILE"; then
-  python3 - "$PORTFILE" $EXTRA_PATCHES <<'PY'
+FIRST_EXTRA="${EXTRA_NAMES%% *}"
+if [ -n "$EXTRA_NAMES" ] && ! grep -q "$FIRST_EXTRA" "$PORTFILE"; then
+  python3 - "$PORTFILE" $EXTRA_NAMES <<'PY'
 import sys
 
 path, extras = sys.argv[1], sys.argv[2:]

@@ -3,13 +3,20 @@
 #
 # Usage: verify.sh <out-dir>
 # Env:   DXMT_VERSION (none to skip the DXMT checks)
+#        PATCH_EXTRAS (comma-separated optional groups; empty = base build)
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=patch-groups.sh
+source "$SCRIPT_DIR/patch-groups.sh"
 
 OUT="${1:?usage: verify.sh <out-dir>}"
 DXMT_VERSION="${DXMT_VERSION:-none}"
+PATCH_EXTRAS="$(normalize_patch_extras "${PATCH_EXTRAS:-}")"
 WINE="$OUT/wine"
 
 fail() { echo "verify: $*" >&2; exit 1; }
+has_group() { has_patch_group "$PATCH_EXTRAS" "$1"; }
 
 echo "== layout"
 [ -x "$WINE/bin/wine" ] || fail "bin/wine missing"
@@ -17,6 +24,15 @@ echo "== layout"
 [ -d "$WINE/lib/wine/x86_64-unix" ] || fail "lib/wine/x86_64-unix missing"
 [ -d "$WINE/lib/wine/x86_64-windows" ] || fail "lib/wine/x86_64-windows missing"
 [ -f "$WINE/share/wine/build-info.json" ] || fail "build-info.json missing"
+python3 - "$WINE/share/wine/build-info.json" "$PATCH_EXTRAS" <<'PY' \
+  || fail "build-info.json patchProfile does not match PATCH_EXTRAS"
+import json
+import sys
+
+info = json.load(open(sys.argv[1], encoding="utf-8"))
+expected = sys.argv[2] or "base"
+assert info.get("patchProfile") == expected, (info.get("patchProfile"), expected)
+PY
 
 echo "== macdrv_functions export"
 MACDRV="$WINE/lib/wine/x86_64-unix/winemac.so"
@@ -31,11 +47,40 @@ echo "ok: winemac.so exports macdrv_functions"
 echo "== winemetal module"
 [ -f "$WINE/lib/wine/x86_64-windows/winemetal.dll" ] || fail "winemetal.dll missing (0015 patch not applied?)"
 
-if [ "${FLAVOR:-}" = "devel" ] && [ "${WINE_VERSION:-}" = "11.23" ]; then
-  echo "== Wine 11.23 compatibility tier"
-  [ -f "$WINE/lib/wine/x86_64-windows/wdfldr.sys" ] \
-    || fail "wdfldr.sys missing (1001-1003 or 1006 not applied)"
+echo "== optional patch groups (${PATCH_EXTRAS:-base})"
+WDFLDR="$WINE/lib/wine/x86_64-windows/wdfldr.sys"
+if has_group anticheat; then
+  [ -f "$WDFLDR" ] || fail "wdfldr.sys missing (anticheat selected but 1001-1003/1006 did not apply)"
   echo "ok: wdfldr.sys present"
+else
+  [ ! -f "$WDFLDR" ] || fail "wdfldr.sys present in a base build (anticheat was not selected)"
+  echo "ok: no wdfldr.sys in base build"
+fi
+
+NTDLL="$WINE/lib/wine/x86_64-unix/ntdll.so"
+if has_group performance; then
+  strings "$NTDLL" | grep -q "WINEMSYNC" \
+    || fail "ntdll.so has no WINEMSYNC (performance selected but msync did not apply)"
+  echo "ok: msync compiled in"
+else
+  if strings "$NTDLL" | grep -q "WINEMSYNC"; then
+    fail "ntdll.so contains WINEMSYNC in a base build (performance was not selected)"
+  fi
+  echo "ok: no msync in base build"
+fi
+
+KERNELBASE="$WINE/lib/wine/x86_64-windows/kernelbase.dll"
+if has_group game; then
+  strings "$KERNELBASE" | grep -q "WINE_HOYO_STUB" \
+    || fail "kernelbase.dll has no HoYoPlay routing (game selected but 1100 did not apply)"
+  strings "$KERNELBASE" | grep -q -- "--no-sandbox" \
+    || fail "kernelbase.dll has no Steam CEF defaults (game selected but 1102 did not apply)"
+  echo "ok: HoYoPlay routing + Steam CEF arguments compiled in"
+else
+  if strings "$KERNELBASE" | grep -q "WINE_HOYO_STUB"; then
+    fail "kernelbase.dll contains HoYoPlay routing in a base build (game was not selected)"
+  fi
+  echo "ok: no game-specific routing in base build"
 fi
 
 if [ "$DXMT_VERSION" != "none" ]; then
@@ -87,6 +132,12 @@ case "$VERSION_OUT" in
   wine-* | Wine\ version*) ;;
   *) fail "unexpected version output: $VERSION_OUT" ;;
 esac
+if [ "${WINE_VERSION:-unknown}" != "unknown" ]; then
+  case "$VERSION_OUT" in
+    *"$WINE_VERSION"*) ;;
+    *) fail "expected Wine $WINE_VERSION, got: $VERSION_OUT" ;;
+  esac
+fi
 
 echo "== archive"
 ARCHIVE="$(ls "$OUT"/*.tar.xz 2>/dev/null | head -1)"

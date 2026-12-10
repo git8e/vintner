@@ -20,6 +20,21 @@ the `macdrv_functions_t` layout that DXMT 0.81 expects.
 Keep the copies unchanged: any local edit makes results harder to compare with
 the upstream overlay.
 
+## Optional groups
+
+The other directories are opt-in groups, selected with the comma-separated
+`PATCH_EXTRAS` build variable:
+
+| directory | contents |
+| --- | --- |
+| `anticheat/` | `1000`–`1006`: Rosetta page fix, `wdfldr.sys`, frame-chain guard, HoYoProtect stubs |
+| `performance/` | `1007`: msync |
+| `game/` | `1100`–`1102`: HoYoPlay routing, Genshin args, Steam CEF args |
+
+An empty `PATCH_EXTRAS` applies only `0014`/`0015` and produces the base
+runtime. The groups are validated for WineHQ 11.23 `devel`; see
+[`docs/PATCHES.md`](../../docs/PATCHES.md) for provenance and caveats.
+
 Checksums of the vendored files:
 
 ```

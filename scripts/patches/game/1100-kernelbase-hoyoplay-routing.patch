@@ -1,0 +1,1223 @@
+diff --git a/dlls/kernelbase/process.c b/dlls/kernelbase/process.c
+index 22ca5ba..49fdd30 100644
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -38,6 +38,1015 @@ WINE_DEFAULT_DEBUG_CHANNEL(process);
+ static DWORD shutdown_flags = 0;
+ static DWORD shutdown_priority = 0x280;
+ 
++enum hoyo_game
++{
++    HOYO_GAME_NONE,
++    HOYO_GAME_ZZZ,
++    HOYO_GAME_STARRAIL,
++    HOYO_GAME_GENSHIN,
++};
++
++static BOOL env_var_enabled( const WCHAR *name )
++{
++    WCHAR value[16];
++    DWORD len = GetEnvironmentVariableW( name, value, ARRAY_SIZE( value ) );
++
++    if (!len || len >= ARRAY_SIZE( value )) return FALSE;
++    if (!wcsicmp( value, L"0" ) || !wcsicmp( value, L"false" ) ||
++        !wcsicmp( value, L"no" ) || !wcsicmp( value, L"off" ))
++        return FALSE;
++    return TRUE;
++}
++
++static BOOL contains_string_i( const WCHAR *str, const WCHAR *needle )
++{
++    SIZE_T len;
++
++    if (!str || !needle) return FALSE;
++    len = lstrlenW( needle );
++    if (!len) return TRUE;
++
++    for (; *str; str++)
++        if (!wcsnicmp( str, needle, len )) return TRUE;
++    return FALSE;
++}
++
++static const WCHAR *hoyo_game_name( enum hoyo_game game )
++{
++    switch (game)
++    {
++    case HOYO_GAME_ZZZ: return L"zzz";
++    case HOYO_GAME_STARRAIL: return L"starrail";
++    case HOYO_GAME_GENSHIN: return L"genshin";
++    default: return L"unknown";
++    }
++}
++
++static enum hoyo_game detect_hoyo_game( const WCHAR *path )
++{
++    if (!path) return HOYO_GAME_NONE;
++
++    if (contains_string_i( path, L"ZenlessZoneZero" ) ||
++        contains_string_i( path, L"\\ZenlessZoneZero Game\\" ) ||
++        contains_string_i( path, L"/ZenlessZoneZero Game/" ))
++        return HOYO_GAME_ZZZ;
++
++    if (contains_string_i( path, L"StarRail" ) ||
++        contains_string_i( path, L"\\Star Rail\\" ) ||
++        contains_string_i( path, L"/Star Rail/" ) ||
++        contains_string_i( path, L"hkrpg" ))
++        return HOYO_GAME_STARRAIL;
++
++    if (contains_string_i( path, L"GenshinImpact" ) ||
++        contains_string_i( path, L"YuanShen" ) ||
++        contains_string_i( path, L"\\Genshin Impact\\" ) ||
++        contains_string_i( path, L"/Genshin Impact/" ) ||
++        contains_string_i( path, L"hk4e" ))
++        return HOYO_GAME_GENSHIN;
++
++    return HOYO_GAME_NONE;
++}
++
++static enum hoyo_game detect_hoyo_game_from_process( const WCHAR *target, const WCHAR *cmdline,
++                                                     const WCHAR *cur_dir )
++{
++    enum hoyo_game game;
++
++    if ((game = detect_hoyo_game( target ))) return game;
++    if ((game = detect_hoyo_game( cmdline ))) return game;
++    if ((game = detect_hoyo_game( cur_dir ))) return game;
++    return HOYO_GAME_NONE;
++}
++
++static BOOL is_hoyoplay_path( const WCHAR *path )
++{
++    return contains_string_i( path, L"\\HoYoPlay\\" ) || contains_string_i( path, L"/HoYoPlay/" );
++}
++
++static BOOL is_absolute_dos_path( const WCHAR *path )
++{
++    return path && ((((path[0] >= L'a' && path[0] <= L'z') || (path[0] >= L'A' && path[0] <= L'Z'))
++        && path[1] == L':') || path[0] == L'\\' || path[0] == L'/');
++}
++
++static const WCHAR *basenameW( const WCHAR *path )
++{
++    const WCHAR *slash, *backslash;
++
++    if (!path) return NULL;
++    slash = wcsrchr( path, L'/' );
++    backslash = wcsrchr( path, L'\\' );
++    if (!slash || backslash > slash) slash = backslash;
++    return slash ? slash + 1 : path;
++}
++
++static BOOL equal_string_ni( const WCHAR *str, SIZE_T len, const WCHAR *other )
++{
++    if (!str || !other || lstrlenW( other ) != len) return FALSE;
++    return !wcsnicmp( str, other, len );
++}
++
++static BOOL equal_basename_ni( const WCHAR *str, SIZE_T len, const WCHAR *other )
++{
++    const WCHAR *base, *end;
++
++    if (!str || !other) return FALSE;
++    base = str;
++    end = str + len;
++    while (end > str)
++    {
++        if (end[-1] == L'\\' || end[-1] == L'/')
++        {
++            base = end;
++            break;
++        }
++        end--;
++    }
++    return equal_string_ni( base, str + len - base, other );
++}
++
++static const WCHAR *skip_cmdline_first_arg_if_target( const WCHAR *cmdline, const WCHAR *target )
++{
++    const WCHAR *arg, *end, *base = basenameW( target );
++
++    if (!cmdline || !cmdline[0]) return NULL;
++
++    arg = cmdline;
++    while (*arg == L' ' || *arg == L'\t') arg++;
++
++    if (*arg == L'"')
++    {
++        arg++;
++        end = wcschr( arg, L'"' );
++        if (!end) return NULL;
++    }
++    else
++    {
++        end = arg;
++        while (*end && *end != L' ' && *end != L'\t') end++;
++    }
++
++    if (!equal_string_ni( arg, end - arg, target ) &&
++        !equal_string_ni( arg, end - arg, base ) &&
++        !equal_basename_ni( arg, end - arg, base ))
++        return NULL;
++
++    if (*end == L'"') end++;
++    while (*end == L' ' || *end == L'\t') end++;
++    return end;
++}
++
++static WCHAR *get_hoyo_stub_target( const WCHAR *target, const WCHAR *cur_dir );
++
++static WCHAR *copy_string_ni( const WCHAR *str, SIZE_T len )
++{
++    WCHAR *ret;
++
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) ))) return NULL;
++    memcpy( ret, str, len * sizeof(WCHAR) );
++    ret[len] = 0;
++    return ret;
++}
++
++static BOOL next_cmdline_arg( const WCHAR **cursor, const WCHAR **arg, SIZE_T *len )
++{
++    const WCHAR *p = *cursor, *end;
++
++    while (*p == L' ' || *p == L'\t') p++;
++    if (!*p) return FALSE;
++
++    if (*p == L'"')
++    {
++        p++;
++        end = wcschr( p, L'"' );
++        if (!end) end = p + lstrlenW( p );
++        *arg = p;
++        *len = end - p;
++        if (*end == L'"') end++;
++    }
++    else
++    {
++        end = p;
++        while (*end && *end != L' ' && *end != L'\t') end++;
++        *arg = p;
++        *len = end - p;
++    }
++
++    while (*end == L' ' || *end == L'\t') end++;
++    *cursor = end;
++    return TRUE;
++}
++
++static BOOL find_hoyo_game_arg( const WCHAR *cmdline, const WCHAR *cur_dir, enum hoyo_game *game,
++                                WCHAR **target, const WCHAR **args )
++{
++    const WCHAR *cursor = cmdline, *arg;
++    SIZE_T len;
++    WCHAR *copy;
++    enum hoyo_game arg_game;
++
++    if (!cmdline) return FALSE;
++
++    while (next_cmdline_arg( &cursor, &arg, &len ))
++    {
++        if (!(copy = copy_string_ni( arg, len ))) return FALSE;
++        arg_game = detect_hoyo_game( copy );
++        if (arg_game)
++        {
++            *game = arg_game;
++            *target = get_hoyo_stub_target( copy, cur_dir );
++            *args = cursor;
++            HeapFree( GetProcessHeap(), 0, copy );
++            return *target != NULL;
++        }
++        HeapFree( GetProcessHeap(), 0, copy );
++    }
++
++    return FALSE;
++}
++
++static BOOL get_hoyo_child_target( const WCHAR *app_name, const WCHAR *cmdline, const WCHAR *cur_dir,
++                                   enum hoyo_game *game, WCHAR **target, const WCHAR **args )
++{
++    WCHAR *cmd_target = NULL;
++    const WCHAR *cmd_args = NULL;
++    enum hoyo_game cmd_game;
++
++    *game = detect_hoyo_game( app_name );
++    *target = NULL;
++    *args = NULL;
++
++    if (*game)
++    {
++        if (!(*target = get_hoyo_stub_target( app_name, cur_dir ))) return FALSE;
++        if ((*args = skip_cmdline_first_arg_if_target( cmdline, app_name ))) return TRUE;
++
++        if (find_hoyo_game_arg( cmdline, cur_dir, &cmd_game, &cmd_target, &cmd_args ) && cmd_game == *game)
++        {
++            HeapFree( GetProcessHeap(), 0, *target );
++            *target = cmd_target;
++            *args = cmd_args;
++            return TRUE;
++        }
++        HeapFree( GetProcessHeap(), 0, cmd_target );
++
++        if (env_var_enabled( L"WINE_HOYO_STUB_KEEP_RAW_CMDLINE" )) *args = cmdline;
++        return TRUE;
++    }
++
++    return find_hoyo_game_arg( cmdline, cur_dir, game, target, args );
++}
++
++static void hoyo_stub_log_write( HANDLE file, const WCHAR *text )
++{
++    char *textA;
++    DWORD lenA, written;
++
++    if (!text) text = L"(null)";
++    lenA = WideCharToMultiByte( CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL );
++    if (!lenA || !(textA = HeapAlloc( GetProcessHeap(), 0, lenA ))) return;
++    WideCharToMultiByte( CP_UTF8, 0, text, -1, textA, lenA, NULL, NULL );
++    WriteFile( file, textA, lenA - 1, &written, NULL );
++    HeapFree( GetProcessHeap(), 0, textA );
++}
++
++static void hoyo_stub_log_field( HANDLE file, const WCHAR *name, const WCHAR *value )
++{
++    hoyo_stub_log_write( file, name );
++    hoyo_stub_log_write( file, L": " );
++    hoyo_stub_log_write( file, value );
++    hoyo_stub_log_write( file, L"\r\n" );
++}
++
++static void hoyo_event_write_ascii( HANDLE file, const char *text )
++{
++    DWORD written;
++
++    if (text) WriteFile( file, text, strlen( text ), &written, NULL );
++}
++
++static void hoyo_event_write_json_string( HANDLE file, const WCHAR *value )
++{
++    char *valueA;
++    DWORD lenA, written;
++    static const char hex[] = "0123456789abcdef";
++    char escape[7];
++    char escaped[2];
++    unsigned char ch;
++    char *p;
++
++    if (!value)
++    {
++        hoyo_event_write_ascii( file, "null" );
++        return;
++    }
++
++    lenA = WideCharToMultiByte( CP_UTF8, 0, value, -1, NULL, 0, NULL, NULL );
++    if (!lenA || !(valueA = HeapAlloc( GetProcessHeap(), 0, lenA )))
++    {
++        hoyo_event_write_ascii( file, "null" );
++        return;
++    }
++    WideCharToMultiByte( CP_UTF8, 0, value, -1, valueA, lenA, NULL, NULL );
++
++    hoyo_event_write_ascii( file, "\"" );
++    for (p = valueA; *p; p++)
++    {
++        ch = *p;
++        if (ch == '\\' || ch == '"')
++        {
++            escaped[0] = '\\';
++            escaped[1] = ch;
++            WriteFile( file, escaped, sizeof(escaped), &written, NULL );
++        }
++        else if (ch == '\r') hoyo_event_write_ascii( file, "\\r" );
++        else if (ch == '\n') hoyo_event_write_ascii( file, "\\n" );
++        else if (ch == '\t') hoyo_event_write_ascii( file, "\\t" );
++        else if (ch < 0x20)
++        {
++            escape[0] = '\\';
++            escape[1] = 'u';
++            escape[2] = '0';
++            escape[3] = '0';
++            escape[4] = hex[ch >> 4];
++            escape[5] = hex[ch & 0x0f];
++            escape[6] = 0;
++            hoyo_event_write_ascii( file, escape );
++        }
++        else WriteFile( file, &ch, 1, &written, NULL );
++    }
++    hoyo_event_write_ascii( file, "\"" );
++
++    HeapFree( GetProcessHeap(), 0, valueA );
++}
++
++static void hoyo_event_write_json_field( HANDLE file, const char *name, const WCHAR *value, BOOL comma )
++{
++    if (comma) hoyo_event_write_ascii( file, "," );
++    hoyo_event_write_ascii( file, "\"" );
++    hoyo_event_write_ascii( file, name );
++    hoyo_event_write_ascii( file, "\":" );
++    hoyo_event_write_json_string( file, value );
++}
++
++static void hoyo_stub_emit_event( enum hoyo_game game, const WCHAR *current, const WCHAR *app_name,
++                                  const WCHAR *cmdline, const WCHAR *cur_dir, const WCHAR *stub,
++                                  const WCHAR *target, const WCHAR *stub_cmdline,
++                                  const WCHAR *stub_args, const WCHAR *stub_cur_dir,
++                                  BOOL explicit_env )
++{
++    WCHAR path[4096], session[256], pid[32], explicit_envW[8];
++    HANDLE file;
++    DWORD len;
++
++    len = GetEnvironmentVariableW( L"WINE_HOYO_EVENT_PIPE", path, ARRAY_SIZE( path ) );
++    if (!len || len >= ARRAY_SIZE( path )) return;
++
++    file = CreateFileW( path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE)
++    {
++        FIXME( "HACK: failed to open HoYo event pipe %s, error %lu.\n",
++               debugstr_w(path), GetLastError() );
++        return;
++    }
++
++    if (!GetEnvironmentVariableW( L"WINE_HOYO_EVENT_SESSION", session, ARRAY_SIZE( session ) ))
++        session[0] = 0;
++    swprintf( pid, ARRAY_SIZE( pid ), L"%lu", GetCurrentProcessId() );
++    lstrcpyW( explicit_envW, explicit_env ? L"yes" : L"no" );
++
++    hoyo_event_write_ascii( file, "{" );
++    hoyo_event_write_json_field( file, "schema", L"bdhi.hoyo.launch.v1", FALSE );
++    hoyo_event_write_json_field( file, "session", session[0] ? session : NULL, TRUE );
++    hoyo_event_write_json_field( file, "game", hoyo_game_name( game ), TRUE );
++    hoyo_event_write_json_field( file, "targetWin", target, TRUE );
++    hoyo_event_write_json_field( file, "cwdWin", stub_cur_dir ? stub_cur_dir : cur_dir, TRUE );
++    hoyo_event_write_json_field( file, "current", current, TRUE );
++    hoyo_event_write_json_field( file, "originalApp", app_name, TRUE );
++    hoyo_event_write_json_field( file, "originalCmdline", cmdline, TRUE );
++    hoyo_event_write_json_field( file, "originalCurdir", cur_dir, TRUE );
++    hoyo_event_write_json_field( file, "stub", stub, TRUE );
++    hoyo_event_write_json_field( file, "stubCmdline", stub_cmdline, TRUE );
++    hoyo_event_write_json_field( file, "stubArgs", stub_args, TRUE );
++    hoyo_event_write_json_field( file, "explicitEnv", explicit_envW, TRUE );
++    hoyo_event_write_json_field( file, "sourcePid", pid, TRUE );
++    hoyo_event_write_ascii( file, "}\n" );
++    CloseHandle( file );
++}
++
++static void hoyo_stub_log_route( enum hoyo_game game, const WCHAR *current, const WCHAR *app_name,
++                                 const WCHAR *cmdline, const WCHAR *cur_dir, const WCHAR *stub,
++                                 const WCHAR *target, const WCHAR *stub_cmdline,
++                                 const WCHAR *stub_args, const WCHAR *stub_cur_dir,
++                                 const WCHAR *report_path, BOOL explicit_env )
++{
++    WCHAR path[MAX_PATH];
++    HANDLE file;
++    DWORD len;
++
++    len = GetEnvironmentVariableW( L"WINE_HOYO_STUB_LOG", path, ARRAY_SIZE( path ) );
++    if (!len || len >= ARRAY_SIZE( path )) return;
++
++    file = CreateFileW( path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                        NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE) return;
++
++    hoyo_stub_log_write( file, L"--- HoYo child route ---\r\n" );
++    hoyo_stub_log_field( file, L"game", hoyo_game_name( game ) );
++    hoyo_stub_log_field( file, L"current", current );
++    hoyo_stub_log_field( file, L"original_app", app_name );
++    hoyo_stub_log_field( file, L"original_cmdline", cmdline );
++    hoyo_stub_log_field( file, L"original_curdir", cur_dir );
++    hoyo_stub_log_field( file, L"stub", stub );
++    hoyo_stub_log_field( file, L"target", target );
++    hoyo_stub_log_field( file, L"stub_args", stub_args );
++    hoyo_stub_log_field( file, L"stub_cmdline", stub_cmdline );
++    hoyo_stub_log_field( file, L"stub_curdir", stub_cur_dir ? stub_cur_dir : cur_dir );
++    hoyo_stub_log_field( file, L"relay_report", report_path );
++    hoyo_stub_log_field( file, L"explicit_env", explicit_env ? L"yes" : L"no" );
++    hoyo_stub_log_write( file, L"\r\n" );
++    CloseHandle( file );
++}
++
++static void hoyo_stub_log_relay( const WCHAR *report_path, DWORD pid, DWORD tid, BOOL success )
++{
++    WCHAR path[MAX_PATH], number[64];
++    HANDLE file;
++    DWORD len;
++
++    len = GetEnvironmentVariableW( L"WINE_HOYO_STUB_LOG", path, ARRAY_SIZE( path ) );
++    if (!len || len >= ARRAY_SIZE( path )) return;
++
++    file = CreateFileW( path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                        NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE) return;
++
++    hoyo_stub_log_write( file, L"--- HoYo child relay ---\r\n" );
++    hoyo_stub_log_field( file, L"relay_report", report_path );
++    swprintf( number, ARRAY_SIZE( number ), L"%lu", pid );
++    hoyo_stub_log_field( file, L"child_pid", number );
++    swprintf( number, ARRAY_SIZE( number ), L"%lu", tid );
++    hoyo_stub_log_field( file, L"child_tid", number );
++    hoyo_stub_log_field( file, L"replaced_process_info", success ? L"yes" : L"no" );
++    hoyo_stub_log_write( file, L"\r\n" );
++    CloseHandle( file );
++}
++
++static WCHAR *create_hoyo_stub_report_path(void)
++{
++    WCHAR temp[MAX_PATH], *ret;
++    DWORD len;
++
++    len = GetTempPathW( ARRAY_SIZE( temp ), temp );
++    if (!len || len >= ARRAY_SIZE( temp )) return NULL;
++
++    len = lstrlenW( temp ) + 64;
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
++    swprintf( ret, len, L"%shoyo_stub_%lu_%lu.pid", temp, GetCurrentProcessId(), GetTickCount() );
++    return ret;
++}
++
++static BOOL parse_dwordA( const char **cursor, DWORD *value )
++{
++    const char *p = *cursor;
++    DWORD ret = 0;
++
++    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
++    if (*p < '0' || *p > '9') return FALSE;
++
++    while (*p >= '0' && *p <= '9')
++    {
++        ret = ret * 10 + (*p - '0');
++        p++;
++    }
++
++    *cursor = p;
++    *value = ret;
++    return TRUE;
++}
++
++static BOOL read_hoyo_stub_child_report( const WCHAR *report_path, HANDLE stub_process,
++                                         DWORD *pid, DWORD *tid )
++{
++    unsigned int attempt;
++
++    for (attempt = 0; attempt < 80; attempt++)
++    {
++        HANDLE file = CreateFileW( report_path, GENERIC_READ,
++                                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                                   NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
++
++        if (file != INVALID_HANDLE_VALUE)
++        {
++            char buffer[128];
++            DWORD read;
++            BOOL ret = FALSE;
++
++            memset( buffer, 0, sizeof(buffer) );
++            if (ReadFile( file, buffer, sizeof(buffer) - 1, &read, NULL ) && read)
++            {
++                const char *cursor = buffer;
++                ret = parse_dwordA( &cursor, pid ) && parse_dwordA( &cursor, tid ) && *pid && *tid;
++            }
++            CloseHandle( file );
++            if (ret) return TRUE;
++        }
++
++        if (stub_process && WaitForSingleObject( stub_process, 0 ) != WAIT_TIMEOUT && attempt > 2)
++            break;
++        Sleep( 50 );
++    }
++
++    return FALSE;
++}
++
++static BOOL relay_hoyo_child_process_info( PROCESS_INFORMATION *info, const WCHAR *report_path )
++{
++    HANDLE process, thread;
++    DWORD pid = 0, tid = 0;
++
++    if (!read_hoyo_stub_child_report( report_path, info->hProcess, &pid, &tid ))
++    {
++        hoyo_stub_log_relay( report_path, pid, tid, FALSE );
++        return FALSE;
++    }
++
++    if (!(process = OpenProcess( PROCESS_ALL_ACCESS, FALSE, pid )))
++    {
++        hoyo_stub_log_relay( report_path, pid, tid, FALSE );
++        return FALSE;
++    }
++
++    if (!(thread = OpenThread( THREAD_ALL_ACCESS, FALSE, tid )))
++    {
++        CloseHandle( process );
++        hoyo_stub_log_relay( report_path, pid, tid, FALSE );
++        return FALSE;
++    }
++
++    CloseHandle( info->hProcess );
++    CloseHandle( info->hThread );
++    info->hProcess = process;
++    info->hThread = thread;
++    info->dwProcessId = pid;
++    info->dwThreadId = tid;
++    hoyo_stub_log_relay( report_path, pid, tid, TRUE );
++    return TRUE;
++}
++
++static WCHAR *dup_env_var( const WCHAR *name )
++{
++    DWORD len = GetEnvironmentVariableW( name, NULL, 0 );
++    WCHAR *ret;
++
++    if (!len) return NULL;
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
++    if (!GetEnvironmentVariableW( name, ret, len ))
++    {
++        HeapFree( GetProcessHeap(), 0, ret );
++        return NULL;
++    }
++    return ret;
++}
++
++static WCHAR *copy_unix_path_to_wide( const char *path )
++{
++    DWORD len;
++    WCHAR *ret;
++
++    len = MultiByteToWideChar( CP_UNIXCP, 0, path, -1, NULL, 0 );
++    if (!len) return NULL;
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
++    if (!MultiByteToWideChar( CP_UNIXCP, 0, path, -1, ret, len ))
++    {
++        HeapFree( GetProcessHeap(), 0, ret );
++        return NULL;
++    }
++    return ret;
++}
++
++static WCHAR *get_packaged_hoyo_steam_stub_path(void)
++{
++    static const char unix_dir_suffix[] = "/x86_64-unix";
++    static const char steam_exe_suffix[] = "/x86_64-windows/steam.exe";
++    DWORD env_len;
++    SIZE_T unix_dir_suffix_len = strlen( unix_dir_suffix );
++    SIZE_T steam_exe_suffix_len = strlen( steam_exe_suffix );
++    char *paths, *cursor;
++    WCHAR *ret = NULL;
++
++    env_len = GetEnvironmentVariableA( "WINEDLLPATH", NULL, 0 );
++    if (!env_len) return NULL;
++    if (!(paths = HeapAlloc( GetProcessHeap(), 0, env_len ))) return NULL;
++    if (!GetEnvironmentVariableA( "WINEDLLPATH", paths, env_len ))
++    {
++        HeapFree( GetProcessHeap(), 0, paths );
++        return NULL;
++    }
++
++    for (cursor = paths; *cursor;)
++    {
++        char *end = strchr( cursor, ':' );
++        char *candidate;
++        SIZE_T path_len = end ? end - cursor : strlen( cursor );
++        SIZE_T base_len, candidate_len;
++
++        while (path_len && cursor[path_len - 1] == '/') path_len--;
++        base_len = path_len;
++        if (base_len < unix_dir_suffix_len ||
++            memcmp( cursor + base_len - unix_dir_suffix_len, unix_dir_suffix, unix_dir_suffix_len ))
++        {
++            cursor = end ? end + 1 : cursor + strlen( cursor );
++            continue;
++        }
++
++        base_len -= unix_dir_suffix_len;
++        candidate_len = base_len + steam_exe_suffix_len;
++        if ((candidate = HeapAlloc( GetProcessHeap(), 0, candidate_len + 1 )))
++        {
++            memcpy( candidate, cursor, base_len );
++            memcpy( candidate + base_len, steam_exe_suffix, steam_exe_suffix_len + 1 );
++            ret = copy_unix_path_to_wide( candidate );
++            HeapFree( GetProcessHeap(), 0, candidate );
++
++            if (ret && GetFileAttributesW( ret ) != INVALID_FILE_ATTRIBUTES) break;
++            HeapFree( GetProcessHeap(), 0, ret );
++            ret = NULL;
++        }
++
++        cursor = end ? end + 1 : cursor + strlen( cursor );
++    }
++
++    HeapFree( GetProcessHeap(), 0, paths );
++    return ret;
++}
++
++static WCHAR *get_hoyo_child_stub_path( enum hoyo_game game )
++{
++    static const WCHAR zzz_varW[] = L"WINE_HOYO_STUB_ZZZ";
++    static const WCHAR starrail_varW[] = L"WINE_HOYO_STUB_STARRAIL";
++    static const WCHAR genshin_varW[] = L"WINE_HOYO_STUB_GENSHIN";
++    static const WCHAR default_zzz_stubW[] = L"C:\\windows\\system32\\steam.exe";
++    const WCHAR *game_var = NULL;
++    WCHAR *ret;
++
++    switch (game)
++    {
++    case HOYO_GAME_ZZZ: game_var = zzz_varW; break;
++    case HOYO_GAME_STARRAIL: game_var = starrail_varW; break;
++    case HOYO_GAME_GENSHIN: game_var = genshin_varW; break;
++    default: break;
++    }
++
++    if (game_var && (ret = dup_env_var( game_var ))) return ret;
++    if (game == HOYO_GAME_ZZZ)
++    {
++        if (GetFileAttributesW( default_zzz_stubW ) != INVALID_FILE_ATTRIBUTES)
++            return copy_string_ni( default_zzz_stubW, lstrlenW( default_zzz_stubW ) );
++        if ((ret = get_packaged_hoyo_steam_stub_path())) return ret;
++    }
++    return NULL;
++}
++
++static WCHAR *get_hoyo_stub_target( const WCHAR *target, const WCHAR *cur_dir )
++{
++    SIZE_T dir_len, target_len, needs_slash;
++    WCHAR *ret;
++
++    if (!target) return NULL;
++    if (is_absolute_dos_path( target ))
++    {
++        target_len = lstrlenW( target );
++        if (!(ret = HeapAlloc( GetProcessHeap(), 0, (target_len + 1) * sizeof(WCHAR) ))) return NULL;
++        memcpy( ret, target, (target_len + 1) * sizeof(WCHAR) );
++        return ret;
++    }
++    if (!cur_dir) return NULL;
++
++    dir_len = lstrlenW( cur_dir );
++    target_len = lstrlenW( target );
++    needs_slash = dir_len && cur_dir[dir_len - 1] != L'\\' && cur_dir[dir_len - 1] != L'/';
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (dir_len + needs_slash + target_len + 1) * sizeof(WCHAR) )))
++        return NULL;
++    memcpy( ret, cur_dir, dir_len * sizeof(WCHAR) );
++    if (needs_slash) ret[dir_len++] = L'\\';
++    memcpy( ret + dir_len, target, (target_len + 1) * sizeof(WCHAR) );
++    return ret;
++}
++
++static WCHAR *get_hoyo_stub_cur_dir( const WCHAR *target )
++{
++    const WCHAR *slash, *backslash, *end;
++    WCHAR *ret;
++    SIZE_T len;
++
++    if (!target) return NULL;
++    slash = wcsrchr( target, L'/' );
++    backslash = wcsrchr( target, L'\\' );
++    end = slash && slash > backslash ? slash : backslash;
++    if (!end) return NULL;
++
++    len = end - target;
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) ))) return NULL;
++    memcpy( ret, target, len * sizeof(WCHAR) );
++    ret[len] = 0;
++    return ret;
++}
++
++static WCHAR *build_hoyo_stub_cmdline( const WCHAR *stub, const WCHAR *target, const WCHAR *args )
++{
++    SIZE_T len;
++    WCHAR *ret;
++
++    len = lstrlenW( stub ) + lstrlenW( target ) + 6;
++    if (args && args[0]) len += lstrlenW( args ) + 1;
++
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) ))) return NULL;
++    if (args && args[0])
++        swprintf( ret, len + 1, L"\"%s\" \"%s\" %s", stub, target, args );
++    else
++        swprintf( ret, len + 1, L"\"%s\" \"%s\"", stub, target );
++    return ret;
++}
++
++static void setup_hoyo_child_stub_env( enum hoyo_game game, const WCHAR *stub )
++{
++    WCHAR *appid = NULL;
++    static const WCHAR zzz_appid_varW[] = L"WINE_HOYO_STEAM_APPID_ZZZ";
++    static const WCHAR starrail_appid_varW[] = L"WINE_HOYO_STEAM_APPID_STARRAIL";
++    static const WCHAR genshin_appid_varW[] = L"WINE_HOYO_STEAM_APPID_GENSHIN";
++    static const WCHAR generic_appid_varW[] = L"WINE_HOYO_STEAM_APPID";
++    const WCHAR *appid_var = NULL;
++
++    SetEnvironmentVariableW( L"WINE_HOYO_GAME", hoyo_game_name( game ) );
++
++    if (!env_var_enabled( L"WINE_HOYO_SET_STEAM_ENV" ))
++    {
++        SetEnvironmentVariableW( L"SteamAppId", NULL );
++        SetEnvironmentVariableW( L"SteamGameId", NULL );
++        SetEnvironmentVariableW( L"SteamOverlayGameId", NULL );
++        SetEnvironmentVariableW( L"SteamClientLaunch", NULL );
++        SetEnvironmentVariableW( L"SteamEnv", NULL );
++        return;
++    }
++
++    switch (game)
++    {
++    case HOYO_GAME_ZZZ:
++        appid_var = zzz_appid_varW;
++        break;
++    case HOYO_GAME_STARRAIL:
++        appid_var = starrail_appid_varW;
++        break;
++    case HOYO_GAME_GENSHIN:
++        appid_var = genshin_appid_varW;
++        break;
++    default:
++        break;
++    }
++
++    if (appid_var) appid = dup_env_var( appid_var );
++    if (!appid) appid = dup_env_var( generic_appid_varW );
++    if (!appid)
++    {
++        const WCHAR *fallback = game == HOYO_GAME_ZZZ ? L"4162040" : L"0";
++        SIZE_T len = lstrlenW( fallback ) + 1;
++        if ((appid = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) )))
++            memcpy( appid, fallback, len * sizeof(WCHAR) );
++    }
++
++    if (appid)
++    {
++        SetEnvironmentVariableW( L"SteamAppId", appid );
++        SetEnvironmentVariableW( L"SteamGameId", appid );
++        SetEnvironmentVariableW( L"SteamOverlayGameId", appid );
++        HeapFree( GetProcessHeap(), 0, appid );
++    }
++    SetEnvironmentVariableW( L"SteamClientLaunch", L"1" );
++    SetEnvironmentVariableW( L"SteamEnv", L"1" );
++}
++
++static SIZE_T env_block_lenW( const WCHAR *env )
++{
++    const WCHAR *p = env;
++
++    if (!p) return 0;
++    while (*p) p += lstrlenW( p ) + 1;
++    return p - env + 1;
++}
++
++static SIZE_T env_block_lenA( const char *env )
++{
++    const char *p = env;
++
++    if (!p) return 0;
++    while (*p) p += strlen( p ) + 1;
++    return p - env + 1;
++}
++
++static WCHAR *copy_env_block_to_unicode( void *env, DWORD flags )
++{
++    WCHAR *ret;
++
++    if (!env) return NULL;
++
++    if (flags & CREATE_UNICODE_ENVIRONMENT)
++    {
++        SIZE_T len = env_block_lenW( env );
++
++        if (!(ret = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return NULL;
++        memcpy( ret, env, len * sizeof(WCHAR) );
++        return ret;
++    }
++    else
++    {
++        const char *envA = env;
++        SIZE_T lenA = env_block_lenA( envA );
++        DWORD lenW = MultiByteToWideChar( CP_ACP, 0, envA, lenA, NULL, 0 );
++
++        if (!lenW) return NULL;
++        if (!(ret = HeapAlloc( GetProcessHeap(), 0, lenW * sizeof(WCHAR) ))) return NULL;
++        MultiByteToWideChar( CP_ACP, 0, envA, lenA, ret, lenW );
++        return ret;
++    }
++}
++
++static BOOL copy_current_env_var_to_block( WCHAR **env, const WCHAR *name )
++{
++    UNICODE_STRING nameW, valueW;
++    WCHAR *value;
++    NTSTATUS status;
++
++    if (!(value = dup_env_var( name ))) return TRUE;
++
++    RtlInitUnicodeString( &nameW, name );
++    RtlInitUnicodeString( &valueW, value );
++    status = RtlSetEnvironmentVariable( env, &nameW, &valueW );
++    HeapFree( GetProcessHeap(), 0, value );
++    return !status;
++}
++
++static BOOL remove_env_var_from_block( WCHAR **env, const WCHAR *name )
++{
++    UNICODE_STRING nameW;
++
++    RtlInitUnicodeString( &nameW, name );
++    return !RtlSetEnvironmentVariable( env, &nameW, NULL );
++}
++
++static WCHAR *build_hoyo_child_stub_env_block( void *env, DWORD flags )
++{
++    WCHAR *ret;
++
++    if (!env) return NULL;
++    if (!(ret = copy_env_block_to_unicode( env, flags ))) return NULL;
++
++    if (!copy_current_env_var_to_block( &ret, L"WINE_HOYO_GAME" ) ||
++        !copy_current_env_var_to_block( &ret, L"WINE_HOYO_STUB_REPORT" ) ||
++        !copy_current_env_var_to_block( &ret, L"WINE_HOYO_STUB_WAIT_PARENT_PID" ) ||
++        !copy_current_env_var_to_block( &ret, L"WINE_HOYO_STUB_WAIT_PARENT_TIMEOUT_MS" ) ||
++        !copy_current_env_var_to_block( &ret, L"WINE_HOYO_STUB_PARENT_DELAY_MS" ))
++    {
++        RtlDestroyEnvironment( ret );
++        return NULL;
++    }
++
++    if (env_var_enabled( L"WINE_HOYO_SET_STEAM_ENV" ))
++    {
++        if (!copy_current_env_var_to_block( &ret, L"SteamAppId" ) ||
++            !copy_current_env_var_to_block( &ret, L"SteamGameId" ) ||
++            !copy_current_env_var_to_block( &ret, L"SteamOverlayGameId" ) ||
++            !copy_current_env_var_to_block( &ret, L"SteamClientLaunch" ) ||
++            !copy_current_env_var_to_block( &ret, L"SteamEnv" ))
++        {
++            RtlDestroyEnvironment( ret );
++            return NULL;
++        }
++    }
++    else if (!remove_env_var_from_block( &ret, L"SteamAppId" ) ||
++             !remove_env_var_from_block( &ret, L"SteamGameId" ) ||
++             !remove_env_var_from_block( &ret, L"SteamOverlayGameId" ) ||
++             !remove_env_var_from_block( &ret, L"SteamClientLaunch" ) ||
++             !remove_env_var_from_block( &ret, L"SteamEnv" ))
++    {
++        RtlDestroyEnvironment( ret );
++        return NULL;
++    }
++
++    return ret;
++}
++
++static BOOL should_wrap_hoyoplay_child_with_stub( const WCHAR *target, const WCHAR *cmdline,
++                                                  const WCHAR *cur_dir, enum hoyo_game *game )
++{
++    const RTL_USER_PROCESS_PARAMETERS *params = NtCurrentTeb()->Peb->ProcessParameters;
++    const WCHAR *current = params ? params->ImagePathName.Buffer : NULL;
++
++    if (env_var_enabled( L"WINE_HOYO_CHILD_STUB_DISABLE" )) return FALSE;
++    if (!is_hoyoplay_path( current ) || detect_hoyo_game( current )) return FALSE;
++    if (contains_string_i( current, L"\\steam.exe" ) || contains_string_i( current, L"/steam.exe" )) return FALSE;
++    if (contains_string_i( current, L"\\hoyorun.exe" ) || contains_string_i( current, L"/hoyorun.exe" )) return FALSE;
++    if (contains_string_i( target, L"\\steam.exe" ) || contains_string_i( target, L"/steam.exe" )) return FALSE;
++    if (contains_string_i( target, L"\\hoyorun.exe" ) || contains_string_i( target, L"/hoyorun.exe" )) return FALSE;
++
++    /* Only the resolved child executable identifies a game launch. HoYoPlay
++     * passes game ids such as hk4e_global inside HYUpdater JSON payloads, so
++     * scanning the full command line can cancel a legitimate self-update. */
++    *game = detect_hoyo_game( target );
++    if (*game == HOYO_GAME_ZZZ) return TRUE;
++    return *game != HOYO_GAME_NONE && env_var_enabled( L"WINE_HOYO_CHILD_STUB" );
++}
++
++static const WCHAR *skip_spacesW( const WCHAR *str )
++{
++    if (!str) return NULL;
++    while (*str == L' ' || *str == L'\t') str++;
++    return str;
++}
++
++static BOOL append_args_disabled( const WCHAR *name )
++{
++    WCHAR disable_name[128];
++
++    swprintf( disable_name, ARRAY_SIZE( disable_name ), L"%s_DISABLE", name );
++    return env_var_enabled( disable_name );
++}
++
++static const WCHAR *get_process_append_args( const WCHAR *name, const WCHAR *default_args,
++                                             WCHAR *buffer, DWORD count )
++{
++    DWORD len;
++
++    if (append_args_disabled( name )) return NULL;
++
++    len = GetEnvironmentVariableW( name, buffer, count );
++    if (len && len < count) return buffer;
++    return default_args;
++}
++
++static WCHAR *append_args_to_cmdline( const WCHAR *cmdline, const WCHAR *args )
++{
++    const WCHAR *check;
++    WCHAR *ret;
++    SIZE_T len, args_len, pos;
++    BOOL need_space;
++
++    if (!cmdline || !args || !args[0]) return NULL;
++
++    check = skip_spacesW( args );
++    if (!check || !check[0]) return NULL;
++    if (contains_string_i( cmdline, check )) return NULL;
++
++    len = lstrlenW( cmdline );
++    args_len = lstrlenW( args );
++    need_space = len && args[0] != L' ' && args[0] != L'\t';
++
++    if (!(ret = HeapAlloc( GetProcessHeap(), 0, (len + need_space + args_len + 1) * sizeof(WCHAR) )))
++        return NULL;
++
++    memcpy( ret, cmdline, len * sizeof(WCHAR) );
++    pos = len;
++    if (need_space) ret[pos++] = L' ';
++    memcpy( ret + pos, args, (args_len + 1) * sizeof(WCHAR) );
++    return ret;
++}
++
++static WCHAR *append_configured_process_args( const WCHAR *filename, const WCHAR *cmdline )
++{
++    static const WCHAR default_gpu_args[] = L"--in-process-gpu";
++    WCHAR env_args[4096];
++    const WCHAR *args = NULL, *kind = NULL;
++
++    if (!cmdline) return NULL;
++    if (contains_string_i( cmdline, L"--in-process-gpu" )) return NULL;
++
++    /* CEF subprocesses already have a process type; only patch the top-level entry. */
++    if (contains_string_i( cmdline, L"--type=" )) return NULL;
++
++    if ((contains_string_i( filename, L"\\steamwebhelper.exe" ) ||
++         contains_string_i( filename, L"/steamwebhelper.exe" ) ||
++         contains_string_i( cmdline, L"steamwebhelper.exe" )))
++    {
++        kind = L"steamwebhelper";
++        args = get_process_append_args( L"WINE_STEAMWEBHELPER_ARGS", NULL,
++                                        env_args, ARRAY_SIZE( env_args ) );
++    }
++    else if ((is_hoyoplay_path( filename ) || is_hoyoplay_path( cmdline )) &&
++             !detect_hoyo_game_from_process( filename, cmdline, NULL ))
++    {
++        kind = L"hoyoplay";
++        args = get_process_append_args( L"WINE_HOYOPLAY_ARGS", default_gpu_args,
++                                        env_args, ARRAY_SIZE( env_args ) );
++    }
++    else return NULL;
++
++    if (!args) return NULL;
++    FIXME( "HACK: appending %s process args %s to %s cmdline %s.\n",
++           debugstr_w(kind), debugstr_w(args), debugstr_w(filename), debugstr_w(cmdline) );
++    return append_args_to_cmdline( cmdline, args );
++}
++
+ /***********************************************************************
+  * Processes
+  ***********************************************************************/
+@@ -145,6 +1154,7 @@ static RTL_USER_PROCESS_PARAMETERS *create_process_params( const WCHAR *filename
+     RTL_USER_PROCESS_PARAMETERS *params;
+     UNICODE_STRING imageW, curdirW, cmdlineW, titleW, desktopW, runtimeW, newdirW;
+     WCHAR imagepath[MAX_PATH];
++    WCHAR *extra_cmdline = NULL;
+     WCHAR *envW = env;
+ 
+     if (!GetLongPathNameW( filename, imagepath, MAX_PATH )) lstrcpynW( imagepath, filename, MAX_PATH );
+@@ -172,6 +1182,7 @@ static RTL_USER_PROCESS_PARAMETERS *create_process_params( const WCHAR *filename
+     }
+     RtlInitUnicodeString( &imageW, imagepath );
+     RtlInitUnicodeString( &curdirW, cur_dir );
++    if ((extra_cmdline = append_configured_process_args( imagepath, cmdline ))) cmdline = extra_cmdline;
+     RtlInitUnicodeString( &cmdlineW, cmdline );
+     RtlInitUnicodeString( &titleW, startup->lpTitle ? startup->lpTitle : imagepath );
+     RtlInitUnicodeString( &desktopW, startup->lpDesktop );
+@@ -182,9 +1193,11 @@ static RTL_USER_PROCESS_PARAMETERS *create_process_params( const WCHAR *filename
+                                       NULL, &runtimeW, PROCESS_PARAMS_FLAG_NORMALIZED ))
+     {
+         RtlFreeUnicodeString( &newdirW );
++        HeapFree( GetProcessHeap(), 0, extra_cmdline );
+         if (envW != env) RtlFreeHeap( GetProcessHeap(), 0, envW );
+         return NULL;
+     }
++    HeapFree( GetProcessHeap(), 0, extra_cmdline );
+     RtlFreeUnicodeString( &newdirW );
+ 
+     if (!(flags & CREATE_NEW_PROCESS_GROUP))
+@@ -533,10 +1546,17 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+     struct _PROC_THREAD_ATTRIBUTE_LIST *attrs = NULL;
+     WCHAR name[MAX_PATH];
+     WCHAR *p, *tidy_cmdline = cmd_line;
++    WCHAR *hoyo_stub = NULL, *hoyo_target = NULL, *hoyo_cmdline = NULL, *hoyo_cur_dir = NULL;
++    WCHAR *hoyo_report_path = NULL;
++    WCHAR *hoyo_env = NULL;
++    WCHAR hoyo_parent_pid[16];
++    const WCHAR *hoyo_args = NULL;
+     RTL_USER_PROCESS_PARAMETERS *params = NULL;
+     RTL_USER_PROCESS_INFORMATION rtl_info = { 0 };
+     HANDLE debug = 0;
+     ULONG nt_flags = 0;
++    enum hoyo_game hoyo_game;
++    BOOL hoyo_terminate_parent = FALSE;
+     NTSTATUS status;
+ 
+     /* Process the AppName and/or CmdLine to get module name and path */
+@@ -560,6 +1580,116 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+         app_name = name;
+     }
+ 
++    if (should_wrap_hoyoplay_child_with_stub( app_name, tidy_cmdline, cur_dir, &hoyo_game ))
++    {
++        if (get_hoyo_child_target( app_name, tidy_cmdline, cur_dir, &hoyo_game, &hoyo_target, &hoyo_args ) &&
++            (hoyo_stub = get_hoyo_child_stub_path( hoyo_game )))
++        {
++            if (env_var_enabled( L"WINE_HOYO_STUB_DROP_ARGS" )) hoyo_args = NULL;
++            if (!(hoyo_cmdline = build_hoyo_stub_cmdline( hoyo_stub, hoyo_target, hoyo_args )))
++            {
++                FIXME( "HACK: failed to build HoYoPlay child stub command line for %s child %s.\n",
++                       debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name) );
++                info->hThread = info->hProcess = 0;
++                info->dwProcessId = info->dwThreadId = 0;
++                status = STATUS_NO_MEMORY;
++                goto done;
++            }
++
++            hoyo_cur_dir = get_hoyo_stub_cur_dir( hoyo_target );
++            setup_hoyo_child_stub_env( hoyo_game, hoyo_stub );
++
++            hoyo_terminate_parent = env_var_enabled( L"WINE_HOYO_STUB_TERMINATE_PARENT" );
++            if (hoyo_terminate_parent)
++            {
++                WCHAR delay[16];
++                swprintf( hoyo_parent_pid, ARRAY_SIZE( hoyo_parent_pid ), L"%lu", GetCurrentProcessId() );
++                SetEnvironmentVariableW( L"WINE_HOYO_STUB_WAIT_PARENT_PID", hoyo_parent_pid );
++                if (!GetEnvironmentVariableW( L"WINE_HOYO_STUB_PARENT_DELAY_MS", delay, ARRAY_SIZE( delay ) ))
++                    SetEnvironmentVariableW( L"WINE_HOYO_STUB_PARENT_DELAY_MS", L"1500" );
++            }
++
++            if (!hoyo_terminate_parent &&
++                !env_var_enabled( L"WINE_HOYO_STUB_REPORT_DISABLE" ) &&
++                (hoyo_report_path = create_hoyo_stub_report_path()))
++            {
++                DeleteFileW( hoyo_report_path );
++                SetEnvironmentVariableW( L"WINE_HOYO_STUB_REPORT", hoyo_report_path );
++            }
++
++            if (env)
++            {
++                if (!(hoyo_env = build_hoyo_child_stub_env_block( env, flags )))
++                {
++                    FIXME( "HACK: failed to build HoYoPlay child stub environment for %s child %s.\n",
++                           debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name) );
++                    info->hThread = info->hProcess = 0;
++                    info->dwProcessId = info->dwThreadId = 0;
++                    HeapFree( GetProcessHeap(), 0, hoyo_cmdline );
++                    hoyo_cmdline = NULL;
++                    status = STATUS_NO_MEMORY;
++                    goto done;
++                }
++                env = hoyo_env;
++                flags |= CREATE_UNICODE_ENVIRONMENT;
++            }
++
++            hoyo_stub_log_route( hoyo_game,
++                                 NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer,
++                                 app_name, tidy_cmdline, cur_dir, hoyo_stub, hoyo_target,
++                                 hoyo_cmdline, hoyo_args, hoyo_cur_dir,
++                                 hoyo_report_path, !!hoyo_env );
++            hoyo_stub_emit_event( hoyo_game,
++                                  NtCurrentTeb()->Peb->ProcessParameters->ImagePathName.Buffer,
++                                  app_name, tidy_cmdline, cur_dir, hoyo_stub, hoyo_target,
++                                  hoyo_cmdline, hoyo_args, hoyo_cur_dir, !!hoyo_env );
++
++            if (env_var_enabled( L"WINE_HOYO_STUB_LOG_ONLY" ))
++            {
++                FIXME( "HACK: log-only HoYoPlay %s child %s through stub %s, target %s; failing child create.\n",
++                       debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name),
++                       debugstr_w(hoyo_stub), debugstr_w(hoyo_target) );
++                info->hThread = info->hProcess = 0;
++                info->dwProcessId = info->dwThreadId = 0;
++                HeapFree( GetProcessHeap(), 0, hoyo_cmdline );
++                hoyo_cmdline = NULL;
++                status = STATUS_CANCELLED;
++                goto done;
++            }
++
++            if (env_var_enabled( L"WINE_HOYO_STUB_ROUTE_ONLY" ))
++            {
++                FIXME( "HACK: route-only HoYoPlay %s child %s through stub %s, target %s; terminating parent.\n",
++                       debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name),
++                       debugstr_w(hoyo_stub), debugstr_w(hoyo_target) );
++                NtTerminateProcess( GetCurrentProcess(), 0 );
++            }
++
++            FIXME( "HACK: routing HoYoPlay %s child %s through stub %s, cmdline %s, curdir %s.\n",
++                   debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name),
++                   debugstr_w(hoyo_stub), debugstr_w(hoyo_cmdline),
++                   debugstr_w(hoyo_cur_dir ? hoyo_cur_dir : cur_dir) );
++
++            if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
++            app_name = hoyo_stub;
++            tidy_cmdline = hoyo_cmdline;
++            if (hoyo_cur_dir) cur_dir = hoyo_cur_dir;
++        }
++        else
++        {
++            FIXME( "HACK: failed to build HoYoPlay child stub command for %s child %s.\n",
++                   debugstr_w(hoyo_game_name( hoyo_game )), debugstr_w(app_name) );
++            info->hThread = info->hProcess = 0;
++            info->dwProcessId = info->dwThreadId = 0;
++            HeapFree( GetProcessHeap(), 0, hoyo_cmdline );
++            HeapFree( GetProcessHeap(), 0, hoyo_target );
++            HeapFree( GetProcessHeap(), 0, hoyo_stub );
++            hoyo_cmdline = hoyo_target = hoyo_stub = NULL;
++            status = STATUS_OBJECT_NAME_NOT_FOUND;
++            goto done;
++        }
++    }
++
+     /* Warn if unsupported features are used */
+ 
+     if (flags & (IDLE_PRIORITY_CLASS | HIGH_PRIORITY_CLASS | REALTIME_PRIORITY_CLASS |
+@@ -664,11 +1794,39 @@ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR
+         info->dwThreadId  = HandleToUlong( rtl_info.ClientId.UniqueThread );
+         if (!(flags & CREATE_SUSPENDED)) NtResumeThread( rtl_info.Thread, NULL );
+         TRACE( "started process pid %04lx tid %04lx\n", info->dwProcessId, info->dwThreadId );
++
++        if (hoyo_report_path && !(flags & CREATE_SUSPENDED))
++        {
++            if (relay_hoyo_child_process_info( info, hoyo_report_path ))
++                TRACE( "relayed HoYoPlay child process info to pid %04lx tid %04lx\n",
++                       info->dwProcessId, info->dwThreadId );
++            else
++                FIXME( "HACK: failed to relay HoYoPlay child process info from %s.\n",
++                       debugstr_w( hoyo_report_path ) );
++        }
++        if (hoyo_terminate_parent)
++        {
++            FIXME( "HACK: terminating HoYoPlay parent after launching HoYo stub pid %04lx.\n",
++                   info->dwProcessId );
++            NtTerminateProcess( GetCurrentProcess(), 0 );
++        }
+     }
+ 
+  done:
+     RtlDestroyProcessParameters( params );
+     if (tidy_cmdline != cmd_line) HeapFree( GetProcessHeap(), 0, tidy_cmdline );
++    HeapFree( GetProcessHeap(), 0, hoyo_cur_dir );
++    HeapFree( GetProcessHeap(), 0, hoyo_target );
++    HeapFree( GetProcessHeap(), 0, hoyo_stub );
++    if (hoyo_report_path)
++    {
++        SetEnvironmentVariableW( L"WINE_HOYO_STUB_REPORT", NULL );
++        DeleteFileW( hoyo_report_path );
++    }
++    if (hoyo_terminate_parent) SetEnvironmentVariableW( L"WINE_HOYO_STUB_WAIT_PARENT_PID", NULL );
++    if (hoyo_terminate_parent) SetEnvironmentVariableW( L"WINE_HOYO_STUB_PARENT_DELAY_MS", NULL );
++    HeapFree( GetProcessHeap(), 0, hoyo_report_path );
++    RtlDestroyEnvironment( hoyo_env );
+     return set_ntstatus( status );
+ }
+ 
