@@ -77,6 +77,20 @@ Proton patch set; Proton is the preferred source for any new patch.
   the exact diff is vendored under `scripts/patches/` with the upstream commit
   in its header.
 
+## Dawn Winery (game-specific reference)
+
+- Organisation: <https://dawn.wine/dawn-winery>
+- Wine fork: <https://dawn.wine/dawn-winery/wine-dwproton>, reference tag
+  `dwproton-11.0-18` (commit `c3f38661`); `_dw` is the game-patch branch.
+- The `1001`-`1004` patches in this repository are a snapshot of the older
+  `dwproton-11.0-4` (commit `466b7879`), under Wine's LGPL-2.1-or-later terms.
+- Dawn's current `wdfldr`/`wdf01000` stack and its per-game commits are a
+  reference, not applied code. The `1001`-`1004` snapshot is the only Dawn code
+  redistributed here.
+- The `dawn-signed` project signs Windows PE binaries with a custom root CA.
+  Vintner does not use or redistribute those builds: the approach requires
+  trusting a third-party CA and is not a clean Wine fix.
+
 ## Gcenx MacPorts recipe
 
 Vendored at `vendor/macports-wine` from

@@ -29,6 +29,27 @@ adopted from it must be rebased onto WineHQ 11.23 and checked on macOS before it
 enters an optional group. The exact adopted diff is vendored under
 `scripts/patches/` with the upstream commit in its header.
 
+### Dawn Winery (game-specific reference)
+
+<https://dawn.wine/dawn-winery> is a Linux/Proton community that maintains a
+large anime-game patch set. Its `wine-dwproton` `_dw` branch is useful as a
+per-game reference, not as a macOS base. The reference tag is
+`dwproton-11.0-18` (commit `c3f38661`), and the `1001`-`1004` patches here came
+from the older `dwproton-11.0-4` (commit `466b7879`).
+
+Dawn's own `dwproton` README says that, as of Wine 11.19, most of its
+compatibility patches have been upstreamed or already ship in other Proton
+forks. That is further evidence for starting from the base build. Its current
+`wdfldr`/`wdf01000`/`wpprecorder` stack is a newer reference than our
+`1001`-`1003`; it is not applied because it is a large, untested change. The
+`dawn-signed` project signs Windows PE binaries with a custom root CA to satisfy
+`wintrust`; Vintner does not adopt that approach because it is a
+security-sensitive workaround, not a clean Wine fix.
+
+See `vendor/dawn/README.md` for the candidate commits and the adoption policy.
+Most `_dw` work is `winex11`/`winewayland`, SteamOS or DXVK-specific and does
+not map onto `winemac`.
+
 ## Selecting groups
 
 The workflow input is a comma-separated list:

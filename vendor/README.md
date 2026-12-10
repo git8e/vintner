@@ -30,8 +30,10 @@ Update `NOTICE.md` if the upstream licensing changes.
 ## Compatibility patch reference
 
 `vendor/proton/README.md` records the Proton Wine fork revision used as the
-trusted source for general Wine patches. The fork itself is not vendored; any
-adopted patch is exported and committed under `scripts/patches/`.
+trusted source for general Wine patches. `vendor/dawn/README.md` records the
+Dawn Winery patch reference and the candidate game-specific commits. The forks
+themselves are not vendored; any adopted patch is exported and committed under
+`scripts/patches/`.
 
 ## Not vendored
 
@@ -39,6 +41,9 @@ adopted patch is exported and committed under `scripts/patches/`.
   by the recipe's version. It is a large upstream release, not a small project.
 - ValveSoftware/wine (the Proton Wine fork): a full Wine tree used as a patch
   reference. Individual adopted patches are vendored under `scripts/patches/`.
+- Dawn Winery `wine-dwproton`: a full Wine tree used as a per-game reference.
+  Only the `1001`-`1004` snapshot from `dwproton-11.0-4` is applied; any further
+  adopted commit is vendored under `scripts/patches/`.
 - DXMT 0.81: a release tarball pinned by SHA-256 in the build input. It is a
   binary renderer, not source that Vintner patches.
 - CrossOver sources: a CodeWeavers tarball pinned by SHA-256 for the `crossover`

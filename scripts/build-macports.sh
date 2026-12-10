@@ -11,15 +11,33 @@ STAGE="${2:?usage: build-macports.sh <port-name> <stage-dir>}"
 PORT_BIN="${PORT_BIN:-/opt/local/bin/port}"
 GSTREAMER="${GSTREAMER:-true}"
 
+dump_build_log() {
+  local log
+  log="$(ls -t /opt/local/var/macports/logs/*/"$PORT"/main.log 2>/dev/null | head -1 || true)"
+  if [ -n "$log" ]; then
+    echo "== $PORT build failed; last 300 lines of $log" >&2
+    tail -n 300 "$log" >&2 || true
+  else
+    echo "== $PORT build failed; no MacPorts main.log found" >&2
+  fi
+}
+
+install_port() {
+  if ! sudo "$PORT_BIN" install "$@"; then
+    dump_build_log
+    return 1
+  fi
+}
+
 if [ "$GSTREAMER" = "true" ]; then
   echo "== installing $PORT +gstreamer"
   # wine-stable / wine-staging / wine-devel conflict with each other.
   sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
-  sudo "$PORT_BIN" install "$PORT" +gstreamer
+  install_port "$PORT" +gstreamer
 else
   echo "== installing $PORT"
   sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
-  sudo "$PORT_BIN" install "$PORT"
+  install_port "$PORT"
 fi
 
 echo "== staging runtime files"
