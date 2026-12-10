@@ -157,7 +157,7 @@ FLAVOR=devel WINE_VERSION=11.23 DXMT_VERSION=0.81 PATCH_EXTRAS=anticheat \
   DXMT_SHA256=476e59eccd974c3dc74510ea8a9d8d923684414ff1a67c3c76d919cc05eccbe3 \
   bash scripts/package.sh /tmp/stage /tmp/out
 
-PATCH_EXTRAS=anticheat bash scripts/verify.sh /tmp/out
+WINE_VERSION=11.23 DXMT_VERSION=0.81 PATCH_EXTRAS=anticheat bash scripts/verify.sh /tmp/out
 ```
 
 Use `PATCH_EXTRAS` consistently for the overlay, package and verify steps. For
