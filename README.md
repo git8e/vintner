@@ -145,7 +145,7 @@ MacPorts):
 ```sh
 # Put the local overlay first: MacPorts resolves duplicate port names from
 # the first source in sources.conf.
-PATCH_EXTRAS=anticheat bash scripts/prepare-overlay.sh /tmp/macports-wine
+WINE_VERSION=11.23 PATCH_EXTRAS=anticheat bash scripts/prepare-overlay.sh /tmp/macports-wine
 # prepend file:///tmp/macports-wine to /opt/local/etc/macports/sources.conf
 sudo portindex -q /tmp/macports-wine
 sudo port sync
