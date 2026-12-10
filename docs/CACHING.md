@@ -8,8 +8,9 @@ skips everything below it.
 
 The `resolve` job (`ubuntu-latest`, tens of seconds) does two things:
 
-1. Read the current Wine version from the `Gcenx/macports-wine` Portfile (or
-   take the CrossOver version from the input).
+1. Read the current Wine version from the vendored `vendor/macports-wine`
+   Portfile (or from a remote ref when `overlay_ref` is set), or take the
+   CrossOver version from the input.
 2. Read the latest stable DXMT release from the GitHub API, download it and
    compute its sha256.
 
@@ -44,8 +45,8 @@ run followed by a real publish.
 - On hit: skip compilation; only DXMT injection, self-containment, packaging
   and verification.
 
-`<groups>` is the normalized comma-separated `PATCH_EXTRAS` list, or `base`
-when it is empty. It is part of layers 1 and 2 so a base build never reuses a
+`<groups>` is the cache-safe `patch_slug` derived from `PATCH_EXTRAS`
+(`anticheat-game-performance`), or `base` when it is empty. It is part of layers 1 and 2 so a base build never reuses a
 tree with `wdfldr.sys`, msync or the game patches compiled in. The MacPorts
 prefix (layer 3) is shared: the dependencies do not depend on the selection.
 
