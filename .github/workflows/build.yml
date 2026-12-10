@@ -75,6 +75,7 @@ jobs:
     outputs:
       wine_version: ${{ steps.resolve.outputs.wine_version }}
       portfile_sha: ${{ steps.resolve.outputs.portfile_sha }}
+      overlay_sha: ${{ steps.resolve.outputs.overlay_sha }}
       dxmt_version: ${{ steps.resolve.outputs.dxmt_version }}
       dxmt_url: ${{ steps.resolve.outputs.dxmt_url }}
       dxmt_sha256: ${{ steps.resolve.outputs.dxmt_sha256 }}
@@ -290,7 +291,7 @@ jobs:
       - name: Package runtime
         if: steps.out-cache.outputs.cache-hit != 'true'
         env:
-          OVERLAY_SHA: ${{ steps.overlay.outputs.sha || 'unknown' }}
+          OVERLAY_SHA: ${{ needs.resolve.outputs.overlay_sha }}
           TAG: ${{ needs.resolve.outputs.tag }}
         run: bash scripts/package.sh "$RUNNER_TEMP/stage" "$RUNNER_TEMP/out"
 

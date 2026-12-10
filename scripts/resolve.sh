@@ -39,6 +39,7 @@ if [ "$FLAVOR" = "crossover" ]; then
   # version is the thing that moves, so it is part of the tag.
   WINE_VERSION="11.0"
   PORTFILE_SHA="crossover-${CROSSOVER_VERSION}"
+  OVERLAY_SHA="crossover-${CROSSOVER_VERSION}"
 elif [ -z "$OVERLAY_REF" ]; then
   # Normal builds use the committed snapshot, so a deleted or force-pushed
   # upstream repository cannot change or break a build.
@@ -66,6 +67,7 @@ elif [ -z "$OVERLAY_REF" ]; then
       $HASH_TOOL "$f"
     done | $HASH_TOOL | awk '{print $1}'
   )"
+  OVERLAY_SHA="$(cat "$VENDOR_OVERLAY/COMMIT")"
 else
   URL="https://raw.githubusercontent.com/Gcenx/macports-wine/${OVERLAY_REF}/emulators/${PORTDIR}/Portfile"
   if ! PORTFILE_TEXT="$(curl -fsSL "$URL" 2>/dev/null)"; then
@@ -86,6 +88,11 @@ else
   if [ -z "$PORTFILE_SHA" ]; then
     PORTFILE_SHA="wine-${WINE_VERSION}"
     echo "resolve: could not read Portfile revision; falling back to $PORTFILE_SHA" >&2
+  fi
+  OVERLAY_SHA="$(gh api "repos/Gcenx/macports-wine/commits/${OVERLAY_REF}" \
+    --jq '.sha' 2>/dev/null || true)"
+  if [ -z "$OVERLAY_SHA" ]; then
+    OVERLAY_SHA="$PORTFILE_SHA"
   fi
 fi
 
@@ -159,6 +166,7 @@ fi
 echo "flavor=$FLAVOR wine=$WINE_VERSION dxmt=$DXMT_VERSION extras=${PATCH_EXTRAS:-base} tag=$TAG build=$SHOULD_BUILD"
 emit wine_version "$WINE_VERSION"
 emit portfile_sha "$PORTFILE_SHA"
+emit overlay_sha "$OVERLAY_SHA"
 emit dxmt_version "$DXMT_VERSION"
 emit dxmt_url "$DXMT_URL"
 emit dxmt_sha256 "$DXMT_SHA256"
