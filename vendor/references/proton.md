@@ -17,7 +17,7 @@ apply to the macOS 11.23 tree.
 1. Identify the upstream commit in `ValveSoftware/wine` and export only that
    change (`git show <commit>` or `git format-patch -1 <commit>`).
 2. Rebase it onto the WineHQ 11.23 source used by the `devel` flavour.
-3. Put the result in `scripts/patches/<group>/` and keep the upstream commit
+3. Put the result in `patches/<group>/` and keep the upstream commit
    and Proton release in the patch header.
 4. Add the file to `docs/PATCHES.md` and `NOTICE.md`.
 5. Verify it on macOS and record the result in the group's documentation.

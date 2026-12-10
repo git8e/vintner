@@ -52,7 +52,7 @@ because it touches the same `ws2_32/socket.c` region.
 
 1. Create `game/<program>/` and add the patch with a numeric prefix.
 2. Add the relative path to `manifest` at the correct dependency point.
-3. Add an entry to `scripts/patches/catalog.json`.
+3. Add an entry to `patches/catalog.json`.
 4. Run `python3 scripts/check-catalog.py`.
 5. Verify `patch -p1 --fuzz=0` on a clean Wine 11.23 tree and compile the
    affected files.

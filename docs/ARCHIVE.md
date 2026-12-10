@@ -3,7 +3,7 @@
 This page records work that was collected but is **not** part of the active
 patch tree. It exists so the decision is reproducible and so an old patch is
 not rediscovered later without context. Active patches are listed in
-[PATCHES.md](PATCHES.md) and `scripts/patches/catalog.json`.
+[PATCHES.md](PATCHES.md) and `patches/catalog.json`.
 
 ## Removed from the tree
 
@@ -12,7 +12,7 @@ not rediscovered later without context. Active patches are listed in
 | `WdfVersionBind` / `WdfDriverMini` function-table patches | Older Dawn Winery `_dw` | The old loader emulated a private function table. Dawn reverted it in `b73b44bf`, `915f1ae7` and `862497d9`. | `1001`–`1003` use the current `wdfldr.sys` / `wdf01000.sys` / `wpprecorder.sys` stack. |
 | 192-byte `macdrv_functions` export and `d3dmetal.c` | CrossOver 26.3.0 | Apple D3DMetal ABI; the binary is proprietary and Vintner ships DXMT. | The 80-byte DXMT export in `0014`. |
 | `macos/0005`, `macos/0006` D3DMetal hooks | BDIH `wine-build` | D3DMetal-only and incompatible with the DXMT path. | DXMT `winemetal` integration. |
-| Old launcher/game patches at `game/` root | Earlier Vintner tree | Mixed unrelated programs in one flat group, making review and replacement hard. | `game/<program>/` plus `game/manifest`. |
+| Old launcher/game patches at the `game/` root | Earlier Vintner tree | Mixed unrelated programs in one flat group, making review and replacement hard. | `patches/game/<program>/` plus `game/manifest`. |
 
 ## Deferred candidates
 

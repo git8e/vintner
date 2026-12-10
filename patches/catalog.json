@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Active Vintner patch inventory. Every file under scripts/patches must appear exactly once.",
+  "description": "Active Vintner patch inventory. Every file under patches must appear exactly once.",
   "groups": {
     "base": "Required platform and DXMT integration; applied to every build.",
     "anticheat": "General kernel-driver and anti-cheat compatibility.",
@@ -9,7 +9,7 @@
   },
   "patches": [
     {
-      "file": "0014-winemac-DXMT-export.diff",
+      "file": "base/0014-winemac-DXMT-export.diff",
       "group": "base",
       "program": null,
       "scope": "Exports the 80-byte macdrv_functions table from winemac.so for DXMT.",
@@ -25,7 +25,7 @@
       ]
     },
     {
-      "file": "0015-winemetal-new-stub.diff",
+      "file": "base/0015-winemetal-new-stub.diff",
       "group": "base",
       "program": null,
       "scope": "Adds the winemetal.dll stub module replaced by DXMT.",

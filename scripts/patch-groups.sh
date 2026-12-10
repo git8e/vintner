@@ -1,7 +1,8 @@
 #!/bin/bash
 # Shared helpers for the optional patch groups.
 #
-# A group is a directory under scripts/patches/:
+# A group is a directory under patches/:
+#   base/         required platform and DXMT integration
 #   anticheat/    anti-cheat and kernel-driver compatibility
 #   performance/  general performance features (msync)
 #   game/         program-specific launcher/game patches, stored per program

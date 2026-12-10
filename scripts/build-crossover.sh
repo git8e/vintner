@@ -11,6 +11,7 @@ WORK="${1:?usage: build-crossover.sh <work-dir> <stage-dir>}"
 STAGE="${2:?usage: build-crossover.sh <work-dir> <stage-dir>}"
 VERSION="${CROSSOVER_VERSION:-26.3.0}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATCH_ROOT="$SCRIPT_DIR/../patches/base"
 
 TARBALL="crossover-sources-${VERSION}.tar.gz"
 URL="https://media.codeweavers.com/pub/crossover/source/${TARBALL}"
@@ -58,7 +59,7 @@ test -x "$SRC/configure" || { echo "sources/wine/configure missing" >&2; exit 1;
 
 echo "== applying DXMT patches"
 for p in 0014-winemac-DXMT-export.diff 0015-winemetal-new-stub.diff; do
-  ( cd "$SRC" && patch -p1 < "$SCRIPT_DIR/patches/$p" )
+  ( cd "$SRC" && patch -p1 < "$PATCH_ROOT/$p" )
 done
 
 export PATH="/opt/local/bin:/opt/local/sbin:$PATH"

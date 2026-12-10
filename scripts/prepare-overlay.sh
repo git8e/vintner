@@ -19,6 +19,7 @@ FLAVOR="${FLAVOR:-devel}"
 OVERLAY_REPO="${OVERLAY_REPO:-https://github.com/Gcenx/macports-wine.git}"
 OVERLAY_REF="${OVERLAY_REF:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATCH_ROOT="$SCRIPT_DIR/../patches"
 VENDOR_OVERLAY="$SCRIPT_DIR/../vendor/macports-wine"
 # shellcheck source=patch-groups.sh
 source "$SCRIPT_DIR/patch-groups.sh"
@@ -63,8 +64,8 @@ else
 fi
 echo "overlay at $(cat "$OVERLAY_DIR/COMMIT")"
 
-cp "$SCRIPT_DIR/patches/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
-cp "$SCRIPT_DIR/patches/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"
+cp "$PATCH_ROOT/base/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
+cp "$PATCH_ROOT/base/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"
 
 EXTRA_NAMES=""
 if [ -n "$PATCH_EXTRAS" ]; then
@@ -75,13 +76,13 @@ if [ -n "$PATCH_EXTRAS" ]; then
       *",$group,"*) ;;
       *) continue ;;
     esac
-    [ -d "$SCRIPT_DIR/patches/$group" ] \
+    [ -d "$PATCH_ROOT/$group" ] \
       || { echo "prepare-overlay.sh: missing patch group directory: $group" >&2; exit 1; }
     while IFS= read -r file; do
       name="$(basename "$file")"
       cp "$file" "$FILES_DIR/$name"
       EXTRA_NAMES="${EXTRA_NAMES}${EXTRA_NAMES:+ }$name"
-    done < <(patch_files_for_group "$SCRIPT_DIR/patches" "$group")
+    done < <(patch_files_for_group "$PATCH_ROOT" "$group")
   done
 fi
 

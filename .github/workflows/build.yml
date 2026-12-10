@@ -132,7 +132,7 @@ jobs:
         id: patchhash
         run: |
           set -euo pipefail
-          sha="$(find scripts/patches -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | awk '{print $1}')"
+          sha="$(find patches -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | awk '{print $1}')"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Layer 1: the exact packaged tree for this wine+dxmt+patches combination.

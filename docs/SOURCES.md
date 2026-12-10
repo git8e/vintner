@@ -3,7 +3,7 @@
 Vintner collects Wine changes from several upstream projects. This page is the
 single inventory of those sources: what each one is good for, which revision is
 pinned, what is adopted, and what is deliberately not adopted. The active patch
-catalog is [scripts/patches/catalog.json](../scripts/patches/catalog.json);
+catalog is [patches/catalog.json](../patches/catalog.json);
 rejected and deferred items are listed in [ARCHIVE.md](ARCHIVE.md).
 
 ## Evaluation rules
@@ -66,8 +66,8 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
 
 ### Program layer
 
-Program-specific patches live under `scripts/patches/game/<program>/` and are
-ordered by `scripts/patches/game/manifest`. The `game` build group applies the
+Program-specific patches live under `patches/game/<program>/` and are
+ordered by `patches/game/manifest`. The `game` build group applies the
 whole set; each patch is normally gated by an executable name and/or an
 environment variable, so it does not change unrelated programs.
 
@@ -85,7 +85,7 @@ environment variable, so it does not change unrelated programs.
 
 The program patches are experimental. They are included because they are
 reproducible, apply cleanly and compile, not because every title has been
-validated end-to-end on macOS. See [scripts/patches/game/README.md](../scripts/patches/game/README.md)
+validated end-to-end on macOS. See [patches/game/README.md](../patches/game/README.md)
 for the exact scope and risks.
 
 ## Data cleaning decisions
@@ -114,8 +114,8 @@ for the exact scope and risks.
 4. Put base/platform work at the patch root, general work in
    `anticheat/`/`performance/`, and program-specific work in
    `game/<program>/`.
-5. Add the patch to `scripts/patches/catalog.json` and, for `game`, to
-   `scripts/patches/game/manifest`.
+5. Add the patch to `patches/catalog.json` and, for `game`, to
+   `patches/game/manifest`.
 6. Run `python3 scripts/check-catalog.py`.
 7. Update the release notes and `NOTICE.md` when the source or license requires
    attribution.

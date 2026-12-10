@@ -2,8 +2,8 @@
 
 ## This project's scripts
 
-`scripts/*.sh` and the workflow are build scripts written for this project and
-provided as-is.
+`scripts/*.sh`, `scripts/*.py` and the workflow are build scripts written for
+this project and provided as-is.
 
 ## Wine
 
@@ -25,14 +25,14 @@ provided as-is.
 
 ## Patches
 
-`scripts/patches/0014-*.diff` and `0015-*.diff` are derived from
+`patches/base/0014-*.diff` and `0015-*.diff` are derived from
 [`riverfog7/macports-wine`](https://github.com/riverfog7/macports-wine)
 (`emulators/wine-stable/files/`), originally from CodeWeavers' CrossOver patches
 (hack 22435), and have been ported to WineHQ 11.23 (Cocoa type names, the
 `macdrv_client_surface_create()` helper and the generated `configure` file).
 Wine patches are distributed under Wine's LGPL terms.
 
-The optional groups in `scripts/patches/` come from:
+The optional groups in `patches/` come from:
 
 `anticheat/`:
 
@@ -92,7 +92,7 @@ Proton patch set; Proton is the preferred source for any new patch.
   `957ac7cfa4f533fe995b3cccdddf9646b25f16f0`.
 - License: LGPL-2.1-or-later.
 - Vintner does not redistribute the full fork. If a patch is adopted from it,
-  the exact diff is vendored under `scripts/patches/` with the upstream commit
+  the exact diff is vendored under `patches/` with the upstream commit
   in its header.
 
 ## Dawn Winery (game-specific reference)

@@ -47,10 +47,10 @@ artifact is the one marked `recommended` in its manifest entry.
 CodeWeavers 26.3.0's Wine 11.0 tree neither exports `macdrv_functions` nor has
 `dlls/winemetal`, so both patches are **always** applied:
 
-- `0014-winemac-DXMT-export.diff` exports the `macdrv_functions` table from
-  `winemac.so` (a port of CodeWeavers hack 22435 to WineHQ 11.x).
-- `0015-winemetal-new-stub.diff` adds a `winemetal.dll` stub that DXMT replaces
-  with its PE module.
+- `patches/base/0014-winemac-DXMT-export.diff` exports the `macdrv_functions`
+  table from `winemac.so` (a port of CodeWeavers hack 22435 to WineHQ 11.x).
+- `patches/base/0015-winemetal-new-stub.diff` adds a `winemetal.dll` stub that
+  DXMT replaces with its PE module.
 
 `prepare-overlay.sh` installs them as `0900` and `0901` so they cannot collide
 with the numbered CrossOver patches already in the MacPorts recipe. The
@@ -131,7 +131,7 @@ Limits:
   skipped).
 - **DXMT**: `dxmt=auto` follows the latest stable release; pin a version to
   freeze it.
-- **Patches**: replace the files in `scripts/patches/` or add one to a group.
+- **Patches**: replace the files in `patches/` or add one to a group.
   The patch hash changes, so the caches invalidate automatically. Remember that
   `PATCH_EXTRAS` is part of the cache keys and the release tag, so the base and
   group builds never overwrite each other.

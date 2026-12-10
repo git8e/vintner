@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that scripts/patches/catalog.json matches the patch tree."""
+"""Check that patches/catalog.json matches the patch tree."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent / "patches"
+ROOT = Path(__file__).resolve().parent.parent / "patches"
 CATALOG = ROOT / "catalog.json"
 PATCH_SUFFIXES = {".patch", ".diff"}
 

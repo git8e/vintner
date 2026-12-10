@@ -49,7 +49,7 @@ upstream build: the recipe and DXMT exports are required for the runtime. The
 - `performance`: msync, which is compiled in but opt-in at runtime (start both
   the client and `wineserver` with `WINEMSYNC=1`);
 - `game`: all program-specific patches. They are stored per title under
-  `scripts/patches/game/<program>/` so they can be reviewed and replaced
+  `patches/game/<program>/` so they can be reviewed and replaced
   independently. The group currently covers HoYoPlay routing, Genshin launch
   arguments, Steam CEF defaults, HoYoProtect and HoYo network workarounds,
   Star Rail catalog stubs, Endfield dispatcher stubs and Hololive Dreams
@@ -113,7 +113,8 @@ including the optional groups, is documented in
 [docs/PATCHES.md](docs/PATCHES.md); the source inventory and rejected work are
 in [docs/SOURCES.md](docs/SOURCES.md) and [docs/ARCHIVE.md](docs/ARCHIVE.md).
 Program-specific patches have their own
-[README](scripts/patches/game/README.md).
+[README](patches/game/README.md). The documentation index is
+[docs/README.md](docs/README.md).
 
 ## Consuming a release
 
@@ -179,26 +180,43 @@ the base runtime, leave it empty or unset.
 
 ```
 .github/workflows/build.yml
-scripts/
-  resolve.sh            # versions + "does anything need building?"
-  prepare-overlay.sh    # copy the vendored overlay, add the selected groups
-  build-macports.sh     # devel / staging / stable
-  build-crossover.sh    # CodeWeavers source tree
-  package.sh            # self-containment, DXMT, signing, tarball
-  check-catalog.py      # keeps catalog.json and the patch tree in sync
-  verify.sh             # artifact checks, including patch-group purity
-  patches/              # 0014 / 0015 base; anticheat/, performance/,
-                        # game/<program>/ with an explicit apply-order manifest
-vendor/
-  macports-wine/        # pinned Gcenx recipe + its patches
 docs/
+  README.md             # documentation index and reading order
+  STRUCTURE.md          # repository layout and file-placement rules
   BUILD.md              # pipeline details, limits, troubleshooting
   CACHING.md            # cache design
   PATCHES.md            # active patch layers and sources
   SOURCES.md            # data-source inventory and adoption decisions
   ARCHIVE.md            # rejected/deferred patches and reasons
+patches/                # patch data only
+  README.md             # directory guide and base-patch provenance
+  catalog.json          # machine-readable inventory
+  base/                 # required DXMT integration
+  anticheat/            # optional general anti-cheat group
+  performance/          # optional msync group
+  game/                 # optional program patches
+    manifest            # explicit apply order
+    <program>/          # one directory per program
+scripts/                # build and validation tools
+  resolve.sh            # versions + "does anything need building?"
+  prepare-overlay.sh    # copy the vendored overlay, add the selected groups
+  build-macports.sh     # devel / staging / stable
+  build-crossover.sh    # CodeWeavers source tree
+  package.sh            # self-containment, DXMT, signing, tarball
+  verify.sh             # artifact checks, including patch-group purity
+  patch-groups.sh       # group normalization and manifest-aware listing
+  check-catalog.py      # keeps catalog.json and the patch tree in sync
+vendor/
+  macports-wine/        # pinned Gcenx recipe + its patches
+  references/           # Proton and Dawn Winery reference notes
 NOTICE.md               # sources and licenses
+README.md               # user-facing overview
 ```
+
+The rules for adding a new file are documented in
+[docs/STRUCTURE.md](docs/STRUCTURE.md). In short: patch data goes under
+`patches/`, executable tooling under `scripts/`, documentation under `docs/`,
+and third-party inputs or reference notes under `vendor/`.
 
 ## Boundaries
 

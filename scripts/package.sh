@@ -19,6 +19,7 @@ STAGE="${1:?usage: package.sh <stage-dir> <out-dir>}"
 OUT="${2:?usage: package.sh <stage-dir> <out-dir>}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATCH_ROOT="$SCRIPT_DIR/../patches"
 # shellcheck source=patch-groups.sh
 source "$SCRIPT_DIR/patch-groups.sh"
 
@@ -33,6 +34,7 @@ PATCH_EXTRAS="$(normalize_patch_extras "${PATCH_EXTRAS:-}")"
 PATCH_PROFILE="${PATCH_EXTRAS:-base}"
 PATCH_SUFFIX="$(patch_extras_suffix "$PATCH_EXTRAS")"
 WORK="${WORK:-$(mktemp -d)}"
+mkdir -p "$WORK"
 
 WINE="$OUT/wine"
 rm -rf "$OUT"
@@ -190,21 +192,21 @@ while IFS= read -r f; do
 done < <(find "$WINE/bin" "$WINE/lib" -type f)
 xattr -cr "$WINE" 2>/dev/null || true
 
-PATCHES=(
-  "0014-winemac-DXMT-export.diff"
-  "0015-winemetal-new-stub.diff"
-)
+PATCHES=()
+while IFS= read -r file; do
+  PATCHES+=("$(basename "$file")")
+done < <(patch_files_for_group "$PATCH_ROOT" base)
 if [ -n "$PATCH_EXTRAS" ]; then
   for group in anticheat performance game; do
     case ",$PATCH_EXTRAS," in
       *",$group,"*) ;;
       *) continue ;;
     esac
-    [ -d "$SCRIPT_DIR/patches/$group" ] \
+    [ -d "$PATCH_ROOT/$group" ] \
       || { echo "package.sh: missing patch group directory: $group" >&2; exit 1; }
     while IFS= read -r file; do
       PATCHES+=("$(basename "$file")")
-    done < <(patch_files_for_group "$SCRIPT_DIR/patches" "$group")
+    done < <(patch_files_for_group "$PATCH_ROOT" "$group")
   done
 fi
 PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"

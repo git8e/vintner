@@ -1,7 +1,7 @@
-# Vendored build inputs
+# Vendored inputs and references
 
-These files are pinned copies of upstream build recipes. They are committed so
-a build does not depend on a live clone of a small upstream repository.
+This directory separates actual vendored inputs from notes about upstream
+projects that are deliberately not vendored.
 
 ## macports-wine
 
@@ -10,10 +10,10 @@ a build does not depend on a live clone of a small upstream repository.
 - Contents: the overlay's Portfiles, patch files and helper files, copied
   without `.git`.
 
-`prepare-overlay.sh` copies this tree and adds the Vintner base patches and the
-selected optional groups. The workflow's `overlay_ref` input bypasses the
-vendored copy and clones the upstream repository at that revision; it is meant
-for testing a newer recipe, not for normal builds.
+`scripts/prepare-overlay.sh` copies this tree and adds the Vintner base patches
+and the selected optional groups. The workflow's `overlay_ref` input bypasses
+the vendored copy and clones the upstream repository at that revision; it is
+meant for testing a newer recipe, not for normal builds.
 
 To update the snapshot:
 
@@ -27,23 +27,25 @@ git -C /tmp/gcenx rev-parse HEAD > vendor/macports-wine/COMMIT
 
 Update `NOTICE.md` if the upstream licensing changes.
 
-## Compatibility patch reference
+## references
 
-`vendor/proton/README.md` records the Proton Wine fork revision used as the
-trusted source for general Wine patches. `vendor/dawn/README.md` records the
-Dawn Winery patch reference and the candidate game-specific commits. The forks
-themselves are not vendored; any adopted patch is exported and committed under
-`scripts/patches/`.
+- `references/proton.md` records the Proton Wine fork revision used as the
+  trusted source for general Wine patches.
+- `references/dawn.md` records the Dawn Winery patch reference and the
+  candidate game-specific commits.
+
+The forks themselves are not vendored. Any adopted patch is exported and
+committed under `patches/`.
 
 ## Not vendored
 
 - WineHQ source: fetched by the MacPorts recipe from `wine-mirror/wine`, pinned
   by the recipe's version. It is a large upstream release, not a small project.
 - ValveSoftware/wine (the Proton Wine fork): a full Wine tree used as a patch
-  reference. Individual adopted patches are vendored under `scripts/patches/`.
+  reference. Individual adopted patches are vendored under `patches/`.
 - Dawn Winery `wine-dwproton`: a full Wine tree used as a per-game reference.
   Only the `1001`-`1004` snapshot from `dwproton-11.0-4` is applied; any further
-  adopted commit is vendored under `scripts/patches/`.
+  adopted commit is vendored under `patches/`.
 - DXMT 0.81: a release tarball pinned by SHA-256 in the build input. It is a
   binary renderer, not source that Vintner patches.
 - CrossOver sources: a CodeWeavers tarball pinned by SHA-256 for the `crossover`

@@ -15,7 +15,7 @@ only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
 or `crossover` fails instead of producing a mislabeled runtime.
 
 The machine-readable inventory is
-[`scripts/patches/catalog.json`](../scripts/patches/catalog.json). Run
+[`patches/catalog.json`](../patches/catalog.json). Run
 `python3 scripts/check-catalog.py` after changing any patch or manifest.
 
 ## Source policy
@@ -31,7 +31,7 @@ base runtime is the default and the optional groups below are compatibility
 experiments, not prerequisites. The Proton Wine fork targets Linux; a patch
 adopted from it must be rebased onto WineHQ 11.23 and checked on macOS before it
 enters an optional group. The exact adopted diff is vendored under
-`scripts/patches/` with the upstream commit in its header.
+`patches/` with the upstream commit in its header.
 
 ### Dawn Winery
 
@@ -49,7 +49,7 @@ base. The reference tag is `dwproton-11.0-18` (commit `c3f38661`).
   does not use or redistribute that approach: it is a security-sensitive
   workaround and requires trusting a third-party CA.
 
-See [`vendor/dawn/README.md`](../vendor/dawn/README.md) and
+See [`vendor/references/dawn.md`](../vendor/references/dawn.md) and
 [`docs/SOURCES.md`](SOURCES.md) for the adoption policy.
 
 ### BDIH wine-build
@@ -72,12 +72,12 @@ extras = "game"                          # all program-specific patches
 extras = "anticheat,performance,game"    # all optional groups
 ```
 
-Program patches are stored under `scripts/patches/game/<program>/`, but the
+Program patches are stored under `patches/game/<program>/`, but the
 `game` selector currently means the whole set. This keeps release tags and
 cache keys stable while allowing each program to be reviewed or replaced on its
 own. The apply order is defined by
-[`scripts/patches/game/manifest`](../scripts/patches/game/manifest); see the
-[program README](../scripts/patches/game/README.md) for per-title switches and
+[`patches/game/manifest`](../patches/game/manifest); see the
+[program README](../patches/game/README.md) for per-title switches and
 risks.
 
 Locally, set `PATCH_EXTRAS` for `prepare-overlay.sh`, `package.sh` and
@@ -91,6 +91,9 @@ wine-11.23-devel-anticheat-game-performance-dxmt-0.81
 ```
 
 ## Base patches
+
+Base patches live in [`patches/base/`](../patches/base/) and are applied to
+every flavor and every patch profile.
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
@@ -156,7 +159,7 @@ the `performance` group is selected.
 Program patches are off by default, apply after the other optional groups, and
 are experimental. Each directory is independent; the manifest defines the
 dependency order. The full details are in
-[`scripts/patches/game/README.md`](../scripts/patches/game/README.md).
+[`patches/game/README.md`](../patches/game/README.md).
 
 | Program | Patch | Source | Purpose / switch |
 | --- | --- | --- | --- |
