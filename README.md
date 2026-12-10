@@ -169,7 +169,7 @@ the base runtime, leave it empty or unset.
 .github/workflows/build.yml
 scripts/
   resolve.sh            # versions + "does anything need building?"
-  prepare-overlay.sh    # clone the overlay, add the base and selected groups
+  prepare-overlay.sh    # copy the vendored overlay, add the selected groups
   build-macports.sh     # devel / staging / stable
   build-crossover.sh    # CodeWeavers source tree
   package.sh            # self-containment, DXMT, signing, tarball
