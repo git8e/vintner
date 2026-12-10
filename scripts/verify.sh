@@ -171,6 +171,33 @@ if [ -s "$HOSTDEPS" ]; then
 fi
 echo "ok: no /opt/local or /usr/local references"
 
+echo "== bundled @rpath dependencies for bin/"
+MISSING_RPATHS="$OUT/missing-rpaths.txt"
+: > "$MISSING_RPATHS"
+while IFS= read -r bin; do
+  file -b "$bin" 2>/dev/null | grep -q "Mach-O" || continue
+  while IFS= read -r dep; do
+    [ -n "$dep" ] || continue
+    base="${dep#@rpath/}"
+    [ -f "$WINE/lib/$base" ] || echo "$bin -> $dep" >> "$MISSING_RPATHS"
+  done < <(otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep '^@rpath/' || true)
+done < <(find "$WINE/bin" -type f)
+if [ -s "$MISSING_RPATHS" ]; then
+  cat "$MISSING_RPATHS" >&2
+  fail "binaries reference @rpath libraries missing from wine/lib"
+fi
+echo "ok: bin @rpath dependencies are bundled"
+
+echo "== wineserver"
+SERVER_PREFIX="$OUT/.verify-server"
+rm -rf "$SERVER_PREFIX"
+mkdir -p "$SERVER_PREFIX"
+WINEPREFIX="$SERVER_PREFIX" "$WINE/bin/wineserver" -p \
+  || fail "wineserver failed to start (missing bundled dylib or rpath)"
+WINEPREFIX="$SERVER_PREFIX" "$WINE/bin/wineserver" -k >/dev/null 2>&1 || true
+rm -rf "$SERVER_PREFIX"
+echo "ok: wineserver starts with bundled libraries"
+
 echo "== no absolute symlinks"
 BADLINKS="$(find "$WINE" -type l -exec sh -c 'for link do target=$(readlink "$link"); case "$target" in /opt/local/*|/usr/local/*) echo "$link -> $target";; esac; done' sh {} +)"
 if [ -n "$BADLINKS" ]; then

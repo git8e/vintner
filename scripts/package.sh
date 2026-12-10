@@ -162,6 +162,15 @@ while IFS= read -r bin; do
     || install_name_tool -add_rpath "@loader_path/../../" "$bin"
 done < <(find "$WINE/lib/wine" -type f -path "*-unix/*" 2>/dev/null)
 
+# Executables in bin/ also load bundled dylibs directly. wineserver links
+# libinotify, and its original LC_RPATH is the host's /opt/local/lib. Seed the
+# runtime-relative lib directory so the bundled copy is found after extraction.
+while IFS= read -r bin; do
+  file -b "$bin" 2>/dev/null | grep -q "Mach-O" || continue
+  has_rpath "$bin" "@loader_path/../lib" \
+    || install_name_tool -add_rpath "@loader_path/../lib" "$bin"
+done < <(find "$WINE/bin" -type f 2>/dev/null)
+
 if [ "$DXMT_VERSION" != "none" ]; then
   echo "== baking DXMT $DXMT_VERSION"
   : "${DXMT_URL:?DXMT_URL is required when DXMT_VERSION != none}"
