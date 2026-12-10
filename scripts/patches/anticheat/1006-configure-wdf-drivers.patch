@@ -1,0 +1,21 @@
+diff --git a/configure b/configure
+index 2e2be05..9391852 100755
+--- a/configure
++++ b/configure
+@@ -22905,6 +22905,8 @@ wine_fn_config_makefile dlls/wbemdisp enable_wbemdisp
+ wine_fn_config_makefile dlls/wbemdisp/tests enable_tests
+ wine_fn_config_makefile dlls/wbemprox enable_wbemprox
+ wine_fn_config_makefile dlls/wbemprox/tests enable_tests
++wine_fn_config_makefile dlls/wdfldr.sys enable_wdfldr_sys
++wine_fn_config_makefile dlls/wdf01000.sys enable_wdf01000_sys
+ wine_fn_config_makefile dlls/wdscore enable_wdscore
+ wine_fn_config_makefile dlls/webservices enable_webservices
+ wine_fn_config_makefile dlls/webservices/tests enable_tests
+@@ -23065,6 +23067,7 @@ wine_fn_config_makefile dlls/wpc enable_wpc
+ wine_fn_config_makefile dlls/wpc/tests enable_tests
+ wine_fn_config_makefile dlls/wpcap enable_wpcap
+ wine_fn_config_makefile dlls/wpcap/tests enable_tests
++wine_fn_config_makefile dlls/wpprecorder.sys enable_wpprecorder_sys
+ wine_fn_config_makefile dlls/wpnapps enable_wpnapps
+ wine_fn_config_makefile dlls/wpnapps/tests enable_tests
+ wine_fn_config_makefile dlls/ws2_32 enable_ws2_32

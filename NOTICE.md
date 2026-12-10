@@ -36,13 +36,19 @@ The optional groups in `scripts/patches/` come from:
 `anticheat/`:
 
 - `1000`: CodeWeavers CrossOver 26.3.0 source drop (LGPL-2.1-or-later);
-- `1001`-`1004`: Dawn Wine `dwproton-11.0-4`
+- `1001`-`1003`: Dawn Winery `wine-dwproton` `_dw` branch, commits
+  `1f430f1c` (`wdfldr.sys` component loader), `03cacd05`
+  (`WdfRegisterLibrary`), `52a939ef` (`wdf01000.sys` and service
+  registration) and `612f4dbc` (`wpprecorder.sys`), rebased onto WineHQ
+  11.23; Wine patches under LGPL-2.1-or-later;
+- `1004`: Dawn Wine `dwproton-11.0-4`
   (<https://dawn.wine/dawn-winery/dwproton>), Wine patches under
   LGPL-2.1-or-later;
 - `1005`: [`Bob-Ddong-Iri-Hoyo/wine-build`](https://github.com/Bob-Ddong-Iri-Hoyo/wine-build)
   (repository MIT; the patch modifies Wine code under LGPL-2.1-or-later);
-- `1006`: written for this project to enable the new `wdfldr.sys` module in
-  the generated `configure` script.
+- `1006`: written for this project to enable the `wdfldr.sys`,
+  `wdf01000.sys` and `wpprecorder.sys` modules in the generated `configure`
+  script.
 
 `performance/`:
 
@@ -82,11 +88,12 @@ Proton patch set; Proton is the preferred source for any new patch.
 - Organisation: <https://dawn.wine/dawn-winery>
 - Wine fork: <https://dawn.wine/dawn-winery/wine-dwproton>, reference tag
   `dwproton-11.0-18` (commit `c3f38661`); `_dw` is the game-patch branch.
-- The `1001`-`1004` patches in this repository are a snapshot of the older
-  `dwproton-11.0-4` (commit `466b7879`), under Wine's LGPL-2.1-or-later terms.
-- Dawn's current `wdfldr`/`wdf01000` stack and its per-game commits are a
-  reference, not applied code. The `1001`-`1004` snapshot is the only Dawn code
-  redistributed here.
+- The `1001`-`1003` patches in this repository are rebased from the `_dw`
+  branch (`1f430f1c`, `03cacd05`, `52a939ef`, `612f4dbc`); `1004` remains a
+  snapshot of the older `dwproton-11.0-4` (commit `466b7879`). Both are under
+  Wine's LGPL-2.1-or-later terms.
+- Dawn's per-game commits are a reference, not applied code. The
+  `1001`-`1004` patches are the only Dawn code redistributed here.
 - The `dawn-signed` project signs Windows PE binaries with a custom root CA.
   Vintner does not use or redistribute those builds: the approach requires
   trusting a third-party CA and is not a clean Wine fix.

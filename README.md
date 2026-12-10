@@ -43,8 +43,9 @@ no anti-cheat, msync or game-specific patches, but it is not an unmodified
 upstream build: the recipe and DXMT exports are required for the runtime. The
 `extras` input adds optional groups:
 
-- `anticheat`: `wdfldr.sys`, the `RtlWalkFrameChain` guard, HoYoProtect stubs
-  and the Rosetta executable-page fix;
+- `anticheat`: the KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
+  `wpprecorder.sys`), the `RtlWalkFrameChain` guard, HoYoProtect stubs and the
+  Rosetta executable-page fix;
 - `performance`: msync, which is compiled in but opt-in at runtime (start both
   the client and `wineserver` with `WINEMSYNC=1`);
 - `game`: HoYoPlay child-process routing, Genshin launch arguments and Steam

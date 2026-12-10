@@ -326,7 +326,7 @@ jobs:
             if [ -n "${PATCH_EXTRAS:-}" ]; then
               echo "- Optional patch groups: ${PATCH_EXTRAS}"
               case ",${PATCH_EXTRAS}," in
-                *",anticheat,"*) echo "  - anticheat: 18947, wdfldr.sys, RtlWalkFrameChain guard, HoYoProtect stubs" ;;
+                *",anticheat,"*) echo "  - anticheat: 18947, KMDF stack (wdfldr/wdf01000/wpprecorder), RtlWalkFrameChain guard, HoYoProtect stubs" ;;
               esac
               case ",${PATCH_EXTRAS}," in
                 *",performance,"*) echo "  - performance: msync (opt-in with WINEMSYNC=1)" ;;

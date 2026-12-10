@@ -1,0 +1,33 @@
+diff --git a/configure.ac b/configure.ac
+index 319ebf0..b61d909 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -3417,6 +3417,7 @@ WINE_CONFIG_MAKEFILE(dlls/wpc)
+ WINE_CONFIG_MAKEFILE(dlls/wpc/tests)
+ WINE_CONFIG_MAKEFILE(dlls/wpcap)
+ WINE_CONFIG_MAKEFILE(dlls/wpcap/tests)
++WINE_CONFIG_MAKEFILE(dlls/wpprecorder.sys)
+ WINE_CONFIG_MAKEFILE(dlls/wpnapps)
+ WINE_CONFIG_MAKEFILE(dlls/wpnapps/tests)
+ WINE_CONFIG_MAKEFILE(dlls/ws2_32)
+diff --git a/dlls/wpprecorder.sys/Makefile.in b/dlls/wpprecorder.sys/Makefile.in
+new file mode 100644
+index 0000000..6a475ff
+--- /dev/null
++++ b/dlls/wpprecorder.sys/Makefile.in
+@@ -0,0 +1 @@
++MODULE = wpprecorder.sys
+\ No newline at end of file
+diff --git a/dlls/wpprecorder.sys/wpprecorder.sys.spec b/dlls/wpprecorder.sys/wpprecorder.sys.spec
+new file mode 100644
+index 0000000..57ebc34
+--- /dev/null
++++ b/dlls/wpprecorder.sys/wpprecorder.sys.spec
+@@ -0,0 +1,7 @@
++@ stub WppAutoLogStart
++@ stub WppAutoLogStop
++@ stub WppAutoLogTrace
++@ stub imp_WppRecorderConfigure
++@ stub imp_WppRecorderLogCreate
++@ stub imp_WppRecorderLogGetDefault
++@ stub imp_WppRecorderReplay

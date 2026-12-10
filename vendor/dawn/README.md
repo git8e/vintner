@@ -12,8 +12,9 @@ runtime.
   `c3f38661d66e2a90d2c90cbea003fc6771a232d1`
 - Patch branch at that time: `_dw`, head
   `71db69bd77edc29ca945c4374909868e04473d59`
-- The `1001`-`1004` patches in this repository came from the older
-  `dwproton-11.0-4` tag (commit
+- The `1001`-`1003` patches in this repository are rebased from `_dw` commits
+  `1f430f1c`, `03cacd05`, `52a939ef` and `612f4dbc`; `1004` remains from the
+  older `dwproton-11.0-4` tag (commit
   `466b7879f1d505f238114d6bc1c4d75e7319cb43`).
 
 ## What is worth reading
@@ -45,9 +46,11 @@ stack:
 - `wpprecorder.sys`: stub library
 - `services`/`csrss`: optional session-0 services
 
-Our `1001`-`1003` are the older snapshot. The newer stack is a better
-reference if the anti-cheat group is kept, but it is a much larger change and
-has not been tested on macOS.
+Our `1001`-`1003` use this newer stack. It replaces the earlier
+`WdfVersionBind`/function-table patches, which Dawn reverted in `b73b44bf`,
+`915f1ae7` and `862497d9`. The stack is rebased onto WineHQ 11.23; its
+`wdfldr_main.c` and `wdf01000.sys` sources pass a syntax check against the
+11.23 headers, but it still needs a full macOS CI build and runtime test.
 
 ### `dwproton` upstream status
 

@@ -62,12 +62,24 @@ echo "== winemetal module"
 
 echo "== optional patch groups (${PATCH_EXTRAS:-base})"
 WDFLDR="$WINE/lib/wine/x86_64-windows/wdfldr.sys"
+WDF01000="$WINE/lib/wine/x86_64-windows/wdf01000.sys"
+WPPRECORDER="$WINE/lib/wine/x86_64-windows/wpprecorder.sys"
+WINE_INF="$WINE/share/wine/wine.inf"
 if has_group anticheat; then
-  [ -f "$WDFLDR" ] || fail "wdfldr.sys missing (anticheat selected but 1001-1003/1006 did not apply)"
-  echo "ok: wdfldr.sys present"
+  [ -f "$WDFLDR" ] || fail "wdfldr.sys missing (anticheat selected but 1001 did not apply)"
+  [ -f "$WDF01000" ] || fail "wdf01000.sys missing (anticheat selected but 1002 did not apply)"
+  [ -f "$WPPRECORDER" ] || fail "wpprecorder.sys missing (anticheat selected but 1003 did not apply)"
+  grep -q "Wdf01000" "$WINE_INF" \
+    || fail "wine.inf has no Wdf01000 service (anticheat selected but 1002 did not apply)"
+  echo "ok: wdfldr.sys + wdf01000.sys + wpprecorder.sys present, Wdf01000 service registered"
 else
   [ ! -f "$WDFLDR" ] || fail "wdfldr.sys present in a base build (anticheat was not selected)"
-  echo "ok: no wdfldr.sys in base build"
+  [ ! -f "$WDF01000" ] || fail "wdf01000.sys present in a base build (anticheat was not selected)"
+  [ ! -f "$WPPRECORDER" ] || fail "wpprecorder.sys present in a base build (anticheat was not selected)"
+  if grep -q "Wdf01000" "$WINE_INF"; then
+    fail "wine.inf registers Wdf01000 in a base build (anticheat was not selected)"
+  fi
+  echo "ok: no KMDF driver modules in base build"
 fi
 
 NTDLL="$WINE/lib/wine/x86_64-unix/ntdll.so"

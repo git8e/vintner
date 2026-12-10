@@ -40,8 +40,8 @@ from the older `dwproton-11.0-4` (commit `466b7879`).
 Dawn's own `dwproton` README says that, as of Wine 11.19, most of its
 compatibility patches have been upstreamed or already ship in other Proton
 forks. That is further evidence for starting from the base build. Its current
-`wdfldr`/`wdf01000`/`wpprecorder` stack is a newer reference than our
-`1001`-`1003`; it is not applied because it is a large, untested change. The
+`wdfldr`/`wdf01000`/`wpprecorder` stack replaces the earlier `WdfVersionBind`
+approach; `1001`-`1003` now use that stack, rebased onto WineHQ 11.23. The
 `dawn-signed` project signs Windows PE binaries with a custom root CA to satisfy
 `wintrust`; Vintner does not adopt that approach because it is a
 security-sensitive workaround, not a clean Wine fix.
@@ -92,21 +92,29 @@ is experimental, not a required part of the base runtime.
 | Patch | Source | Purpose |
 | --- | --- | --- |
 | `1000-ntdll-CW-HACK-18947.diff` | CodeWeavers CrossOver 26.3.0 | Invalidate Rosetta's translated code after another process writes to an executable page |
-| `1001-wdfldr-Add-stub-dll.patch` | Dawn Wine `dwproton-11.0-4` | Add the `wdfldr.sys` module (KMDF driver loader) |
-| `1002-wdfldr-Semi-implement-WdfVersionBind.patch` | Dawn Wine `dwproton-11.0-4` | Bind a KMDF driver to a function table |
-| `1003-wdfldr-Populate-function-table.patch` | Dawn Wine `dwproton-11.0-4` | Populate the `WdfDriverMiniDrv` table used by drivers |
+| `1001-wdfldr-Add-KMDF-library-loader.patch` | Dawn Winery `_dw` commits `1f430f1c` + `03cacd05` | Add `wdfldr.sys`: KMDF component loader, `WdfRegisterLibrary`, `WdfVersionBind` |
+| `1002-wdf01000-Add-KMDF-stub.patch` | Dawn Winery `_dw` commit `52a939ef` | Add `wdf01000.sys`, the KMDF stub and service registration in `wine.inf` |
+| `1003-wpprecorder-Add-stub.patch` | Dawn Winery `_dw` commit `612f4dbc` | Add the `wpprecorder.sys` stub library |
 | `1004-ntdll-Stop-unwinding-on-access-violation.patch` | Dawn Wine `dwproton-11.0-4` | Stop `RtlWalkFrameChain` on an access violation instead of crashing |
 | `1005-hoyoprotect-service-and-device-stubs.patch` | BDIH `wine-build` | Present a working `\Device\HoYoProtect` handle, `DeviceIoControl` result, service and driver load |
-| `1006-configure-wdfldr.patch` | Vintner | Add `dlls/wdfldr.sys` to the generated `configure` so the new module is built |
+| `1006-configure-wdf-drivers.patch` | Vintner | Add the three KMDF modules to the generated `configure` so they are built |
 
-`1001`–`1003` import `wdfldr.sys`, which kernel drivers such as HoYoProtect,
-Denuvo Anti-Cheat and SteelSeries load. `1004` covers anti-cheat and
-obfuscated code that walks a corrupted stack. `1005` covers the HoYoProtect
-initialisation path. `1000` fixes code writes that Rosetta otherwise ignores.
+`1001`–`1003` provide the KMDF loader path used by kernel drivers such as
+HoYoProtect, Denuvo Anti-Cheat and SteelSeries. `wdf01000.sys` is registered as
+the `Wdf01000` service; `wdfldr.sys` loads it through
+`\Registry\Machine\System\CurrentControlSet\Control\Wdf\Kmdf`. `1004` covers
+anti-cheat and obfuscated code that walks a corrupted stack. `1005` covers the
+HoYoProtect initialisation path. `1000` fixes code writes that Rosetta
+otherwise ignores.
+
+`1001`–`1003` replace the earlier `WdfVersionBind`/function-table patches.
+Dawn reverted that approach in `b73b44bf`, `915f1ae7` and `862497d9`; do not
+re-add the old files on top of the new stack.
 
 `1006` is needed because MacPorts does not run `autoconf`: it patches the
 generated `configure` script directly. `verify.sh` fails an `anticheat` build
-if `wdfldr.sys` is missing.
+if `wdfldr.sys`, `wdf01000.sys` or `wpprecorder.sys` is missing, or if the
+`Wdf01000` service is not registered. A base build must contain none of them.
 
 ## `performance` group
 

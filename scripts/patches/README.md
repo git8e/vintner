@@ -27,7 +27,7 @@ The other directories are opt-in groups, selected with the comma-separated
 
 | directory | contents |
 | --- | --- |
-| `anticheat/` | `1000`–`1006`: Rosetta page fix, `wdfldr.sys`, frame-chain guard, HoYoProtect stubs |
+| `anticheat/` | `1000`–`1006`: Rosetta page fix, KMDF stack (`wdfldr`/`wdf01000`/`wpprecorder`), frame-chain guard, HoYoProtect stubs |
 | `performance/` | `1007`: msync |
 | `game/` | `1100`–`1102`: HoYoPlay routing, Genshin args, Steam CEF args |
 
