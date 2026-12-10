@@ -31,6 +31,19 @@ sys.exit(0 if needle.encode("utf-16le") in data else 1)
 PY
 }
 
+# Look for a narrow C string in the raw file. Do not pipe a large binary into
+# `strings | grep -q`: grep exits on the first match, strings then fails with
+# EPIPE, and `pipefail` turns a successful match into a failed check.
+has_ansi_string() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+path, needle = sys.argv[1], sys.argv[2]
+with open(path, "rb") as fp:
+    data = fp.read()
+sys.exit(0 if needle.encode("ascii") in data else 1)
+PY
+}
+
 echo "== layout"
 [ -x "$WINE/bin/wine" ] || fail "bin/wine missing"
 [ -f "$WINE/bin/wineserver" ] || fail "bin/wineserver missing"
@@ -50,11 +63,11 @@ PY
 echo "== macdrv_functions export"
 MACDRV="$WINE/lib/wine/x86_64-unix/winemac.so"
 [ -f "$MACDRV" ] || fail "winemac.so missing"
-if ! dyld_info -exports "$MACDRV" 2>/dev/null | grep -q "_macdrv_functions"; then
-  if ! nm -gU "$MACDRV" 2>/dev/null | grep -q "_macdrv_functions"; then
-    fail "winemac.so does not export macdrv_functions (DXMT cannot work)"
-  fi
-fi
+MACDRV_EXPORTS="$(dyld_info -exports "$MACDRV" 2>/dev/null || nm -gU "$MACDRV" 2>/dev/null || true)"
+case "$MACDRV_EXPORTS" in
+  *_macdrv_functions*) ;;
+  *) fail "winemac.so does not export macdrv_functions (DXMT cannot work)" ;;
+esac
 echo "ok: winemac.so exports macdrv_functions"
 
 echo "== winemetal module"
@@ -84,11 +97,11 @@ fi
 
 NTDLL="$WINE/lib/wine/x86_64-unix/ntdll.so"
 if has_group performance; then
-  strings "$NTDLL" | grep -q "WINEMSYNC" \
+  has_ansi_string "$NTDLL" "WINEMSYNC" \
     || fail "ntdll.so has no WINEMSYNC (performance selected but msync did not apply)"
   echo "ok: msync compiled in"
 else
-  if strings "$NTDLL" | grep -q "WINEMSYNC"; then
+  if has_ansi_string "$NTDLL" "WINEMSYNC"; then
     fail "ntdll.so contains WINEMSYNC in a base build (performance was not selected)"
   fi
   echo "ok: no msync in base build"
@@ -107,11 +120,11 @@ if has_group game; then
     || fail "kernelbase.dll has no Steam CEF defaults (game selected but 1102 did not apply)"
   has_wide_string "$KERNELBASE" "HoYoProtect" \
     || fail "kernelbase.dll has no HoYoProtect stubs (game selected but 1005 did not apply)"
-  strings "$WS2_32" | grep -q "WINE_ENABLE_TIMEOUT_FIX" \
+  has_ansi_string "$WS2_32" "WINE_ENABLE_TIMEOUT_FIX" \
     || fail "ws2_32.dll has no HoYo timeout gate (game selected but 1200 did not apply)"
-  strings "$WS2_32" | grep -q "WINE_ENABLE_DISCONNECT" \
+  has_ansi_string "$WS2_32" "WINE_ENABLE_DISCONNECT" \
     || fail "ws2_32.dll has no HoYo disconnect gate (game selected but 1201 did not apply)"
-  strings "$WINTRUST" | grep -q "WINE_DISABLE_CRYPTSTUB" \
+  has_ansi_string "$WINTRUST" "WINE_DISABLE_CRYPTSTUB" \
     || fail "wintrust.dll has no Star Rail catalog stub (game selected but 1210 did not apply)"
   has_wide_string "$KERNEL32" "PROTON_ENABLE_INT3_HACK" \
     || fail "kernel32.dll has no dispatcher stub (game selected but 1220 did not apply)"
