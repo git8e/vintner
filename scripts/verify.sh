@@ -189,7 +189,8 @@ HOSTDEPS="$OUT/host-deps.txt"
 while IFS= read -r f; do
   file -b "$f" 2>/dev/null | grep -q "Mach-O" || continue
   otool -L "$f" | tail -n +2 | awk '{print $1}' \
-    | grep -E '^(/opt/local|/usr/local)/' >> "$HOSTDEPS" || true
+    | grep -E '^(/opt/local|/usr/local|/Library/Frameworks/GStreamer\.framework)/' \
+    >> "$HOSTDEPS" || true
   rpaths_of "$f" \
     | grep -E '^(/opt/local|/usr/local)/|^/Library/Frameworks/GStreamer\.framework/' \
     >> "$HOSTDEPS" || true

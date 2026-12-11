@@ -6,7 +6,7 @@
 # Env:   CROSSOVER_VERSION (default 26.3.0)
 #        CROSSOVER_SHA256 (optional; when empty the digest is printed)
 #        GSTREAMER=true|false (default true)
-#        GSTREAMER_FRAMEWORK (default /Library/Frameworks/GStreamer.framework)
+#        GSTREAMER_FRAMEWORK (default: MacPorts prefix or system /Library)
 set -euo pipefail
 
 WORK="${1:?usage: build-crossover.sh <work-dir> <stage-dir>}"
@@ -15,6 +15,22 @@ VERSION="${CROSSOVER_VERSION:-26.3.0}"
 GSTREAMER="${GSTREAMER:-true}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_ROOT="$SCRIPT_DIR/../patches/base"
+
+resolve_gstreamer_framework() {
+  if [ -n "${GSTREAMER_FRAMEWORK:-}" ]; then
+    printf '%s\n' "$GSTREAMER_FRAMEWORK"
+    return 0
+  fi
+  for candidate in \
+    "/opt/local/Library/Frameworks/GStreamer.framework" \
+    "/Library/Frameworks/GStreamer.framework"; do
+    if [ -d "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
 
 TARBALL="crossover-sources-${VERSION}.tar.gz"
 URL="https://media.codeweavers.com/pub/crossover/source/${TARBALL}"
@@ -56,12 +72,13 @@ sudo /opt/local/bin/port install \
 
 GSTREAMER_ARGS=(--without-ffmpeg --without-gstreamer)
 if [ "$GSTREAMER" = "true" ]; then
-  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
-  if [ ! -d "$FRAMEWORK" ]; then
+  FRAMEWORK="$(resolve_gstreamer_framework || true)"
+  if [ -z "$FRAMEWORK" ] || [ ! -d "$FRAMEWORK" ]; then
     echo "== installing GStreamer framework through MacPorts"
     sudo /opt/local/bin/port install gstreamer.framework
+    FRAMEWORK="$(resolve_gstreamer_framework || true)"
   fi
-  if [ ! -x "$FRAMEWORK/Commands/pkg-config" ]; then
+  if [ -z "$FRAMEWORK" ] || [ ! -x "$FRAMEWORK/Commands/pkg-config" ]; then
     echo "GStreamer pkg-config missing at $FRAMEWORK/Commands/pkg-config" >&2
     exit 1
   fi
@@ -151,11 +168,12 @@ for bundle in mono gecko; do
 done
 
 if [ "$GSTREAMER" = "true" ]; then
-  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
-  [ -d "$FRAMEWORK" ] || { echo "GStreamer.framework missing: $FRAMEWORK" >&2; exit 1; }
+  FRAMEWORK="$(resolve_gstreamer_framework || true)"
+  [ -n "$FRAMEWORK" ] && [ -d "$FRAMEWORK" ] \
+    || { echo "GStreamer.framework missing" >&2; exit 1; }
   rm -rf "$STAGE/lib/GStreamer.framework"
   cp -a "$FRAMEWORK" "$STAGE/lib/GStreamer.framework"
-  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework"
+  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework from $FRAMEWORK"
 fi
 
 test -x "$STAGE/bin/wine" || { echo "install failed: bin/wine missing" >&2; exit 1; }

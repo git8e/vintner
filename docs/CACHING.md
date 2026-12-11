@@ -69,10 +69,11 @@ Before saving, the job tidies up:
 
 - `port uninstall wine-*`: the Wine install tree is not part of this cache
   (layer 2 holds it).
-- `port uninstall gstreamer.framework`: the framework lives in
-  `/Library/Frameworks`, outside `/opt/local`. The complete framework is copied
-  into the stage (and therefore layer 2) when `GSTREAMER=true`; the MacPorts
-  registry entry is removed so layer 3 never claims a missing framework.
+- `port uninstall gstreamer.framework`: the framework is installed under
+  `/opt/local/Library/Frameworks`. The complete framework is copied into the
+  stage (and therefore layer 2) when `GSTREAMER=true`; removing the prefix copy
+  keeps layer 3 smaller, but the MacPorts cache must be repopulated when a later
+  run needs to build Wine again.
 - Delete `/opt/local/var/macports/build` so multi-gigabyte intermediate objects
   do not enter the cache.
 - `chmod -R a+rX` so `actions/cache`, running as the runner user, can read files

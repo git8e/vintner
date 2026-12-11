@@ -166,6 +166,16 @@ bundle_deps() {
   deps="$(otool -L "$file" | tail -n +2 | awk '{print $1}')"
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
+    # A framework binary may still record the build-host framework path.
+    # Rewrite it to the relative framework rpath added below.
+    case "$dep" in
+      /Library/Frameworks/GStreamer.framework/*)
+        if gstreamer_enabled && [ -d "$WINE/lib/GStreamer.framework" ]; then
+          install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$file"
+        fi
+        continue
+        ;;
+    esac
     case "$dep" in
       "$PREFIX"/* | /usr/local/*) ;;
       *) continue ;;

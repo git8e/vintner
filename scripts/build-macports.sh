@@ -4,7 +4,7 @@
 #
 # Usage: build-macports.sh <port-name> <stage-dir>
 # Env:   GSTREAMER=true|false (default true)
-#        GSTREAMER_FRAMEWORK (default /Library/Frameworks/GStreamer.framework)
+#        GSTREAMER_FRAMEWORK (default: MacPorts prefix or system /Library)
 set -euo pipefail
 
 PORT="${1:?usage: build-macports.sh <port-name> <stage-dir>}"
@@ -75,14 +75,25 @@ done
 # hits restore only this tree, and package.sh must be able to bundle GStreamer
 # without running MacPorts again.
 if [ "$GSTREAMER" = "true" ]; then
-  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
-  if [ ! -d "$FRAMEWORK" ]; then
-    echo "staging failed: $FRAMEWORK is missing (needed for GSTREAMER=true)" >&2
+  FRAMEWORK="${GSTREAMER_FRAMEWORK:-}"
+  if [ -z "$FRAMEWORK" ]; then
+    for candidate in \
+      "/opt/local/Library/Frameworks/GStreamer.framework" \
+      "/Library/Frameworks/GStreamer.framework"; do
+      if [ -d "$candidate" ]; then
+        FRAMEWORK="$candidate"
+        break
+      fi
+    done
+  fi
+  if [ -z "$FRAMEWORK" ] || [ ! -d "$FRAMEWORK" ]; then
+    echo "staging failed: GStreamer.framework is missing (needed for GSTREAMER=true)" >&2
+    echo "looked in /opt/local/Library/Frameworks and /Library/Frameworks" >&2
     exit 1
   fi
   rm -rf "$STAGE/lib/GStreamer.framework"
   cp -a "$FRAMEWORK" "$STAGE/lib/GStreamer.framework"
-  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework"
+  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework from $FRAMEWORK"
 fi
 
 test -x "$STAGE/bin/wine" || { echo "staging failed: bin/wine missing" >&2; exit 1; }
