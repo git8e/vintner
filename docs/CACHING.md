@@ -14,8 +14,8 @@ The `resolve` job (`ubuntu-latest`, tens of seconds) does two things:
 2. Read the latest stable DXMT release from the GitHub API, download it and
    compute its sha256.
 
-It assembles the tag `wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>]` and
-checks it with `gh release view`. If the release exists and `force=false`,
+It assembles the tag `wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>][-r<revision>]`
+and checks it with `gh release view`. If the release exists and `force=false`,
 `should_build=false` and the `build` job never starts.
 
 This is the normal path for the weekly schedule: no upstream change means no
@@ -25,7 +25,7 @@ work at all.
 
 - Path: `$RUNNER_TEMP/out` (contains `wine/`, the tarball, the sidecar and
   `build-info.json`)
-- Key: `wine-out-<os>-<macOS major>-<wine>-<Portfile revision>-<flavor>-<gstreamer>-<groups>-<dxmt>-<patch hash>-pkg<PACKAGE_VERSION>`
+- Key: `wine-out-<os>-<macOS major>-<wine>-<Portfile revision>-<flavor>-<gstreamer>-<groups>-<dxmt>-<patch hash>-r<runtime revision>-pkg<PACKAGE_VERSION>`
 - On hit: skip disk cleanup, MacPorts, compile and packaging; only `verify.sh`
   plus upload/publish, about 2 minutes.
 
@@ -40,10 +40,11 @@ run followed by a real publish.
 ## Layer 2: Wine install tree cache
 
 - Path: `$RUNNER_TEMP/stage`
-- Key: same as layer 1, but **without** the DXMT version and
-  `PACKAGE_VERSION`
+- Key: same as layer 1, but **without** the DXMT version, runtime revision and
+  `PACKAGE_VERSION`, plus `stage<STAGE_VERSION>`
 - On hit: skip compilation; only DXMT injection, self-containment, packaging
-  and verification.
+  and verification. The stage includes the copied GStreamer framework when
+  enabled, so a stage-cache hit does not need a second MacPorts install.
 
 `<groups>` is the cache-safe `patch_slug` derived from `PATCH_EXTRAS`
 (`anticheat-game-performance`), or `base` when it is empty. It is part of layers 1 and 2 so a base build never reuses a
@@ -69,9 +70,9 @@ Before saving, the job tidies up:
 - `port uninstall wine-*`: the Wine install tree is not part of this cache
   (layer 2 holds it).
 - `port uninstall gstreamer.framework`: the framework lives in
-  `/Library/Frameworks`, outside `/opt/local`. Caching only the registry would
-  claim it is installed while its files are missing. It is reinstalled from the
-  cached distfile on the next run, in about 10 seconds.
+  `/Library/Frameworks`, outside `/opt/local`. The complete framework is copied
+  into the stage (and therefore layer 2) when `GSTREAMER=true`; the MacPorts
+  registry entry is removed so layer 3 never claims a missing framework.
 - Delete `/opt/local/var/macports/build` so multi-gigabyte intermediate objects
   do not enter the cache.
 - `chmod -R a+rX` so `actions/cache`, running as the runner user, can read files
@@ -86,8 +87,8 @@ downloaded twice.
 | Cache | Compressed, roughly |
 | --- | --- |
 | `/opt/local` | 0.8-1.2 GB |
-| `stage` | 150-250 MB |
-| `out` | 200-300 MB |
+| `stage` | 300-450 MB |
+| `out` | 350-500 MB |
 
 GitHub allows 10 GB per repository, so there is headroom. Entries not accessed
 for 7 days are evicted, which is another reason the workflow runs weekly.

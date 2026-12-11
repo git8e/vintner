@@ -31,6 +31,31 @@ sys.exit(0 if needle.encode("utf-16le") in data else 1)
 PY
 }
 
+# Print the LC_RPATH entries of a Mach-O file, one per line.
+rpaths_of() {
+  otool -l "$1" 2>/dev/null | awk '/cmd LC_RPATH/ { getline; getline; sub(/^[ \t]+/, ""); print $2 }'
+}
+
+has_rpath() {
+  local rpaths
+  rpaths="$(rpaths_of "$1")"
+  grep -qxF "$2" <<< "$rpaths"
+}
+
+# Resolve an @rpath library name against the locations present in the runtime.
+rpath_library_exists() {
+  local base="$1"
+  local candidate
+  for candidate in \
+    "$WINE/lib/$base" \
+    "$WINE/lib/wine/x86_64-unix/$base" \
+    "$WINE/lib/GStreamer.framework/Libraries/$base" \
+    "$WINE/lib/GStreamer.framework/Versions/1.0/lib/$base"; do
+    [ -f "$candidate" ] && return 0
+  done
+  return 1
+}
+
 # Look for a narrow C string in the raw file. Do not pipe a large binary into
 # `strings | grep -q`: grep exits on the first match, strings then fails with
 # EPIPE, and `pipefail` turns a successful match into a failed check.
@@ -59,6 +84,7 @@ info = json.load(open(sys.argv[1], encoding="utf-8"))
 expected = sys.argv[2] or "base"
 assert info.get("patchProfile") == expected, (info.get("patchProfile"), expected)
 PY
+GSTREAMER_INFO="$(python3 -c 'import json,sys; print("true" if json.load(open(sys.argv[1], encoding="utf-8")).get("gstreamer") else "false")' "$WINE/share/wine/build-info.json")"
 
 echo "== macdrv_functions export"
 MACDRV="$WINE/lib/wine/x86_64-unix/winemac.so"
@@ -157,19 +183,22 @@ if [ "$DXMT_VERSION" != "none" ]; then
   echo "ok: DXMT d3d11.dll + dxgi.dll + winemetal.dll/.so baked in"
 fi
 
-echo "== no host-local dylib references"
+echo "== no host-local dylib or LC_RPATH references"
 HOSTDEPS="$OUT/host-deps.txt"
 : > "$HOSTDEPS"
 while IFS= read -r f; do
   file -b "$f" 2>/dev/null | grep -q "Mach-O" || continue
   otool -L "$f" | tail -n +2 | awk '{print $1}' \
     | grep -E '^(/opt/local|/usr/local)/' >> "$HOSTDEPS" || true
+  rpaths_of "$f" \
+    | grep -E '^(/opt/local|/usr/local)/|^/Library/Frameworks/GStreamer\.framework/' \
+    >> "$HOSTDEPS" || true
 done < <(find "$WINE/bin" "$WINE/lib" -type f)
 if [ -s "$HOSTDEPS" ]; then
   sort -u "$HOSTDEPS" >&2
   fail "runtime references host-only paths"
 fi
-echo "ok: no /opt/local or /usr/local references"
+echo "ok: no /opt/local, /usr/local or host GStreamer paths"
 
 echo "== bundled @rpath dependencies for bin/"
 MISSING_RPATHS="$OUT/missing-rpaths.txt"
@@ -179,7 +208,7 @@ while IFS= read -r bin; do
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     base="${dep#@rpath/}"
-    [ -f "$WINE/lib/$base" ] || echo "$bin -> $dep" >> "$MISSING_RPATHS"
+    rpath_library_exists "$base" || echo "$bin -> $dep" >> "$MISSING_RPATHS"
   done < <(otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep '^@rpath/' || true)
 done < <(find "$WINE/bin" -type f)
 if [ -s "$MISSING_RPATHS" ]; then
@@ -187,6 +216,63 @@ if [ -s "$MISSING_RPATHS" ]; then
   fail "binaries reference @rpath libraries missing from wine/lib"
 fi
 echo "ok: bin @rpath dependencies are bundled"
+
+if [ "$GSTREAMER_INFO" = "true" ]; then
+  echo "== bundled GStreamer"
+  GST="$WINE/lib/GStreamer.framework"
+  GST_RPATH="@loader_path/../../GStreamer.framework/Libraries"
+  [ -d "$GST" ] || fail "build-info says gstreamer=true but lib/GStreamer.framework is missing"
+  [ -f "$WINE/share/wine/licenses/GStreamer-LGPL-2.1.txt" ] \
+    || fail "GStreamer license text is missing from the runtime"
+  for relative in \
+    Versions/1.0/lib/libgstreamer-1.0.0.dylib \
+    Versions/1.0/lib/libgstvideo-1.0.0.dylib \
+    Versions/1.0/lib/gstreamer-1.0/libgstcoreelements.dylib \
+    Versions/1.0/lib/gstreamer-1.0/libgstlibav.dylib \
+    Versions/1.0/libexec/gstreamer-1.0/gst-plugin-scanner; do
+    [ -f "$GST/$relative" ] || fail "bundled GStreamer is missing $relative"
+  done
+  for module in winegstreamer.so winedmo.so; do
+    M="$WINE/lib/wine/x86_64-unix/$module"
+    [ -f "$M" ] || fail "$module missing while gstreamer=true"
+    has_rpath "$M" "$GST_RPATH" \
+      || fail "$module lacks the bundled GStreamer rpath"
+    while IFS= read -r dep; do
+      [ -n "$dep" ] || continue
+      base="${dep#@rpath/}"
+      rpath_library_exists "$base" || fail "$module cannot resolve $dep"
+    done < <(otool -L "$M" | tail -n +2 | awk '{print $1}' | grep '^@rpath/' || true)
+  done
+  GST_INSPECT="$GST/Commands/gst-inspect-1.0"
+  [ -x "$GST_INSPECT" ] || fail "gst-inspect-1.0 missing from bundled framework"
+  GST_REGISTRY="$OUT/.verify-gst-registry"
+  rm -f "$GST_REGISTRY"
+  GST_OUT="$(env -u GST_PLUGIN_SYSTEM_PATH -u GST_PLUGIN_SYSTEM_PATH_1_0 \
+    -u GST_PLUGIN_PATH -u GST_PLUGIN_PATH_1_0 -u GST_PLUGIN_SCANNER -u GST_PLUGIN_SCANNER_1_0 \
+    -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
+    GST_REGISTRY="$GST_REGISTRY" "$GST_INSPECT" playbin 2>&1)" \
+    || fail "bundled GStreamer cannot inspect playbin: $GST_OUT"
+  case "$GST_OUT" in
+    *GstPlayBin*) ;;
+    *) fail "bundled GStreamer did not load playbin: $GST_OUT" ;;
+  esac
+  rm -f "$GST_REGISTRY"
+  echo "ok: GStreamer framework, plugins and scanner are self-contained"
+fi
+
+echo "== MoltenVK ICD"
+ICD="$WINE/share/vulkan/icd.d/MoltenVK_icd.json"
+[ -f "$ICD" ] || fail "MoltenVK_icd.json missing"
+python3 - "$ICD" "$WINE/lib/libMoltenVK.dylib" <<'PY' || fail "MoltenVK ICD is not relocatable"
+import json, os, sys
+manifest, library = sys.argv[1:3]
+data = json.load(open(manifest, encoding="utf-8"))
+path = data["ICD"]["library_path"]
+assert not os.path.isabs(path), path
+resolved = os.path.normpath(os.path.join(os.path.dirname(manifest), path))
+assert os.path.samefile(resolved, library), (resolved, library)
+PY
+echo "ok: MoltenVK ICD points inside the runtime"
 
 echo "== wineserver"
 SERVER_PREFIX="$OUT/.verify-server"
@@ -245,6 +331,14 @@ assert entry["remoteURL"].endswith("/" + archive_name), entry["remoteURL"]
 assert entry["archive"]["winePathInArchive"] == "wine"
 assert entry["id"] and entry["track"] and entry["version"]
 PY
+if [ -n "${RUNTIME_REVISION:-}" ]; then
+  python3 - "$ENTRY" "$RUNTIME_REVISION" <<'PY' \
+    || fail "manifest revision does not match RUNTIME_REVISION"
+import json, sys
+entry = json.load(open(sys.argv[1], encoding="utf-8"))
+assert entry["revision"] == int(sys.argv[2]), (entry["revision"], sys.argv[2])
+PY
+fi
 SIDECAR_SHA="$(awk '{print $1}' "$ARCHIVE.sha256")"
 ENTRY_SHA="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1], encoding="utf-8"))["sha256"])' "$ENTRY")"
 [ "$SIDECAR_SHA" = "$ENTRY_SHA" ] || fail "manifest sha256 does not match the archive"

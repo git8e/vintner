@@ -15,6 +15,7 @@ FLAVOR="${FLAVOR:-devel}"
 DXMT_INPUT="${DXMT:-auto}"
 OVERLAY_REF="${OVERLAY_REF:-}"
 FORCE="${FORCE:-false}"
+RUNTIME_REVISION="${RUNTIME_REVISION:-1}"
 CROSSOVER_VERSION="${CROSSOVER_VERSION:-26.3.0}"
 PATCH_EXTRAS_INPUT="${PATCH_EXTRAS:-}"
 REPO="${GITHUB_REPOSITORY:-}"
@@ -33,6 +34,14 @@ case "$FLAVOR" in
   crossover)       PORTDIR="" ;;
   *) echo "unknown flavor: $FLAVOR" >&2; exit 1 ;;
 esac
+
+case "$RUNTIME_REVISION" in
+  '' | *[!0-9]*) echo "resolve: runtime_revision must be a positive integer" >&2; exit 1 ;;
+esac
+if [ "$RUNTIME_REVISION" -lt 1 ]; then
+  echo "resolve: runtime_revision must be at least 1" >&2
+  exit 1
+fi
 
 if [ "$FLAVOR" = "crossover" ]; then
   # CrossOver source drops are Wine 11.0 at the time of writing. The CrossOver
@@ -156,6 +165,9 @@ else
 fi
 if [ "$DXMT_VERSION" != "none" ]; then
   TAG="${TAG}-dxmt-${DXMT_VERSION}"
+fi
+if [ "$RUNTIME_REVISION" -gt 1 ]; then
+  TAG="${TAG}-r${RUNTIME_REVISION}"
 fi
 
 SHOULD_BUILD="true"

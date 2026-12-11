@@ -11,7 +11,7 @@ injection.
 ## What a release contains
 
 ```
-wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>].tar.xz
+wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>][-r<revision>].tar.xz
 wine-<...>.tar.xz.sha256
 manifest-entry.json        # ready-to-paste entry for a launcher manifest
 ```
@@ -24,12 +24,16 @@ wine/
 |-- lib/wine/x86_64-unix/                       # ntdll.so, winemac.so, ...
 |-- lib/wine/x86_64-windows/                    # builtin DLLs + DXMT's d3d11/dxgi/winemetal
 |-- lib/*.dylib                                 # @rpath, no MacPorts needed
-`-- share/wine/                                 # wine.inf, fonts, mono, gecko, build-info.json
+|-- lib/GStreamer.framework/                    # media framework + plugins when enabled
+|-- share/vulkan/icd.d/MoltenVK_icd.json        # relocatable Vulkan ICD
+`-- share/wine/                                 # wine.inf, fonts, mono, gecko, licenses, build-info.json
 ```
 
-Every Mach-O file is ad-hoc signed, host-local dylib references are rewritten
-to `@rpath`, absolute symlinks are rebased, and `@loader_path` rpaths are seeded
-so transitively loaded libraries resolve from `wine/lib`.
+Every Mach-O file is ad-hoc signed, host-local dylib and `LC_RPATH` references
+are rewritten to `@rpath`, absolute symlinks are rebased, and `@loader_path`
+rpaths are seeded so transitively loaded libraries resolve from `wine/lib`.
+With `gstreamer=true` (the default) the archive includes GStreamer and its
+plugins, so media playback does not depend on a system framework or MacPorts.
 
 Verify without MacPorts:
 
@@ -71,7 +75,8 @@ weekly on Monday.
 | --- | --- |
 | `flavor` | `devel` (WineHQ devel, currently 11.23), `staging`, `stable` (11.0), `crossover` (CodeWeavers sources) |
 | `dxmt` | `auto` = latest stable DXMT release, or pin `0.81` / `0.80`, or `none` |
-| `gstreamer` | Build `winegstreamer` for media playback. Default on |
+| `gstreamer` | Build and bundle GStreamer for media playback. Default on |
+| `runtime_revision` | Release revision; values above 1 append `-rN` to the tag |
 | `force` | Rebuild and overwrite an existing release |
 | `publish` | Create a GitHub release. Default on |
 | `runner` | `macos-15-intel` or `macos-26-intel` (x86_64 only) |
@@ -87,12 +92,17 @@ revision.
 Release tags:
 
 ```
-wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>]
-wine-<wine>-crossover-<crossover>[-dxmt-<dxmt>]
+wine-<wine>-<flavor>[-<groups>][-dxmt-<dxmt>][-r<revision>]
+wine-<wine>-crossover-<crossover>[-dxmt-<dxmt>][-r<revision>]
 
 e.g. wine-11.23-devel-dxmt-0.81
      wine-11.23-devel-anticheat-game-dxmt-0.81
+     wine-11.23-devel-dxmt-0.81-r2
 ```
+
+`-r<revision>` is appended when `runtime_revision` is above 1, so an unchanged
+Wine/DXMT/patch combination can publish a corrected runtime without moving or
+overwriting the previous release tag.
 
 ## Caching
 
@@ -209,6 +219,7 @@ scripts/                # build and validation tools
 vendor/
   macports-wine/        # pinned Gcenx recipe + its patches
   references/           # Proton and Dawn Winery reference notes
+  licenses/             # license texts copied into runtime artifacts
 NOTICE.md               # sources and licenses
 README.md               # user-facing overview
 ```
@@ -221,9 +232,14 @@ and third-party inputs or reference notes under `vendor/`.
 ## Boundaries
 
 - **x86_64 only.** Apple Silicon runs the result through Rosetta.
-- **GStreamer is not bundled.** The consuming app installs the shared framework
-  and patches `winegstreamer.so`; shipping ~350 MB per runtime only to have it
-  replaced wastes space. Standalone media playback needs GStreamer 1.28.x.
+- **GStreamer is bundled when requested.** The default `gstreamer=true` build
+  ships `GStreamer.framework`, its plugins and `gst-plugin-scanner` inside the
+  runtime, so media playback works without a shared install. This adds roughly
+  150 MB to the archive. A `gstreamer=false` build remains available for a
+  minimal runtime and relies on the consuming app's shared framework.
+- **Vulkan ICD is relocatable.** `share/vulkan/icd.d/MoltenVK_icd.json` points
+  at the bundled `lib/libMoltenVK.dylib`; set `VK_ICD_FILENAMES` to that JSON
+  when a tool does not search the runtime's `share/vulkan` directory.
 - **`crossover` builds CodeWeavers' published Wine sources only.** CrossOver.app
   itself is not in the source drop and must never be redistributed. That flavor
   has not completed a real CI run yet; treat it as experimental.

@@ -4,14 +4,16 @@
 #
 # - copies every non-system dylib the Mach-O files depend on into wine/lib and
 #   rewrites the load commands to @rpath
-# - keeps /Library/Frameworks/GStreamer.framework references untouched: the app
-#   installs that framework at runtime and patches winegstreamer.so itself
+# - bundles GStreamer.framework and its plugins when GSTREAMER=true, then points
+#   winegstreamer.so/winedmo.so at the copy inside the runtime
+# - writes a relocatable MoltenVK ICD manifest for Wine's Vulkan loader
 # - optionally bakes in DXMT's Windows DLLs + winemetal.so
-# - ad-hoc signs every Mach-O file
+# - removes host LC_RPATHs and ad-hoc signs every Mach-O file
 #
 # Usage: package.sh <stage-dir> <out-dir>
 # Env:   FLAVOR, WINE_VERSION, DXMT_VERSION, DXMT_URL, DXMT_SHA256,
-#        PATCH_EXTRAS, TAG, GSTREAMER, OVERLAY_SHA, RUNNER_LABEL,
+#        PATCH_EXTRAS, TAG, RUNTIME_REVISION, GSTREAMER, OVERLAY_SHA,
+#        RUNNER_LABEL, GSTREAMER_FRAMEWORK (optional source framework),
 #        PREFIX (default /opt/local)
 set -euo pipefail
 
@@ -26,7 +28,15 @@ source "$SCRIPT_DIR/patch-groups.sh"
 FLAVOR="${FLAVOR:-devel}"
 WINE_VERSION="${WINE_VERSION:-unknown}"
 DXMT_VERSION="${DXMT_VERSION:-none}"
-GSTREAMER="${GSTREAMER:-false}"
+RUNTIME_REVISION="${RUNTIME_REVISION:-1}"
+case "$RUNTIME_REVISION" in
+  '' | *[!0-9]*) echo "package.sh: RUNTIME_REVISION must be a positive integer" >&2; exit 1 ;;
+esac
+if [ "$RUNTIME_REVISION" -lt 1 ]; then
+  echo "package.sh: RUNTIME_REVISION must be at least 1" >&2
+  exit 1
+fi
+GSTREAMER="${GSTREAMER:-true}"
 OVERLAY_SHA="${OVERLAY_SHA:-unknown}"
 RUNNER_LABEL="${RUNNER_LABEL:-unknown}"
 PREFIX="${PREFIX:-/opt/local}"
@@ -35,6 +45,13 @@ PATCH_PROFILE="${PATCH_EXTRAS:-base}"
 PATCH_SUFFIX="$(patch_extras_suffix "$PATCH_EXTRAS")"
 WORK="${WORK:-$(mktemp -d)}"
 mkdir -p "$WORK"
+
+gstreamer_enabled() {
+  case "${GSTREAMER:-false}" in
+    true|TRUE|1|yes|YES) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 WINE="$OUT/wine"
 rm -rf "$OUT"
@@ -69,6 +86,43 @@ for dirpath, dirnames, filenames in os.walk(root):
 print("rewrote %d absolute symlinks" % rewritten)
 PY
 
+# GStreamer is a framework, not a normal dylib: copying only the libraries
+# breaks plugin discovery and the scanner. Keep the whole framework together so
+# GStreamer can resolve its own Versions/1.0/lib and gstreamer-1.0 paths.
+if ! gstreamer_enabled; then
+  rm -rf "$WINE/lib/GStreamer.framework"
+fi
+if gstreamer_enabled; then
+  GST_FRAMEWORK_DEST="$WINE/lib/GStreamer.framework"
+  GST_FRAMEWORK_SRC=""
+  if [ ! -d "$GST_FRAMEWORK_DEST" ]; then
+    for candidate in \
+      "${GSTREAMER_FRAMEWORK:-}" \
+      "$STAGE/lib/GStreamer.framework" \
+      "/Library/Frameworks/GStreamer.framework" \
+      "$PREFIX/Library/Frameworks/GStreamer.framework"; do
+      [ -n "$candidate" ] || continue
+      if [ -d "$candidate" ]; then
+        GST_FRAMEWORK_SRC="$candidate"
+        break
+      fi
+    done
+    if [ -z "$GST_FRAMEWORK_SRC" ]; then
+      echo "GSTREAMER=true but no GStreamer.framework was found" >&2
+      echo "looked in the stage, /Library/Frameworks, and $PREFIX/Library/Frameworks" >&2
+      exit 1
+    fi
+    echo "== bundling GStreamer.framework from $GST_FRAMEWORK_SRC"
+    cp -a "$GST_FRAMEWORK_SRC" "$WINE/lib/"
+    chmod -R u+w "$GST_FRAMEWORK_DEST"
+  else
+    echo "== using staged GStreamer.framework"
+  fi
+  mkdir -p "$WINE/share/wine/licenses"
+  cp "$SCRIPT_DIR/../vendor/licenses/GStreamer-LGPL-2.1.txt" \
+    "$WINE/share/wine/licenses/GStreamer-LGPL-2.1.txt"
+fi
+
 COPIED_LIST="$WORK/copied.txt"
 : > "$COPIED_LIST"
 
@@ -81,7 +135,27 @@ rpaths_of() {
 }
 
 has_rpath() {
-  rpaths_of "$1" | grep -qxF "$2"
+  local rpaths
+  # Capture first: `otool -l | grep -q` lets grep exit early, otool gets
+  # SIGPIPE, and `set -o pipefail` turns a successful match into failure.
+  rpaths="$(rpaths_of "$1")"
+  grep -qxF "$2" <<< "$rpaths"
+}
+
+# Remove every LC_RPATH that points into the build host. The dependency walk
+# below rewrites all libraries to @rpath, and the explicit loader paths added
+# later make the bundled copies resolvable. A GStreamer.framework LC_RPATH is
+# also host-local: the framework is relocated into wine/lib.
+remove_host_rpaths() {
+  local file="$1" rp
+  while IFS= read -r rp; do
+    [ -n "$rp" ] || continue
+    case "$rp" in
+      "$PREFIX"/* | /usr/local/* | /Library/Frameworks/GStreamer.framework/*)
+        install_name_tool -delete_rpath "$rp" "$file" >/dev/null
+        ;;
+    esac
+  done < <(rpaths_of "$file" | sort -u)
 }
 
 # Rewrite every host-local dylib dependency of $1 to @rpath and copy the
@@ -154,6 +228,25 @@ for pattern in \
   done
 done
 
+# Drop build-host LC_RPATHs now that all dependencies live in the runtime.
+# The original /opt/local/lib paths are harmless on the build machine but point
+# at nothing on a clean Mac and make a "self-contained" claim misleading.
+echo "== removing host LC_RPATHs"
+while IFS= read -r f; do
+  remove_host_rpaths "$f"
+done < "$MACHO_LIST"
+
+# Point the media modules at the framework inside the runtime. The modules live
+# in lib/wine/x86_64-unix, so ../../ is lib/.
+if gstreamer_enabled && [ -d "$WINE/lib/GStreamer.framework" ]; then
+  GST_RPATH="@loader_path/../../GStreamer.framework/Libraries"
+  for module in winegstreamer.so winedmo.so; do
+    f="$WINE/lib/wine/x86_64-unix/$module"
+    [ -f "$f" ] || continue
+    has_rpath "$f" "$GST_RPATH" || install_name_tool -add_rpath "$GST_RPATH" "$f"
+  done
+fi
+
 # Make sure the unix libraries can find wine/lib (bin/wine already carries
 # @loader_path/../lib from Wine's own build).
 while IFS= read -r bin; do
@@ -193,6 +286,24 @@ if [ "$DXMT_VERSION" != "none" ]; then
   chmod u+w "$WINE/lib/wine/x86_64-unix/winemetal.so"
 fi
 
+# The Vulkan loader only understands absolute or home-relative ICD paths in
+# its manifest. Use one relative to this file; the launcher can expose it via
+# VK_ICD_FILENAMES, and tools that search wine/share/vulkan find it in place.
+if [ -f "$WINE/lib/libMoltenVK.dylib" ]; then
+  echo "== writing MoltenVK ICD manifest"
+  mkdir -p "$WINE/share/vulkan/icd.d"
+  cat > "$WINE/share/vulkan/icd.d/MoltenVK_icd.json" <<'EOF'
+{
+    "file_format_version" : "1.0.0",
+    "ICD": {
+        "library_path": "../../../lib/libMoltenVK.dylib",
+        "api_version" : "1.4.0",
+        "is_portability_driver" : true
+    }
+}
+EOF
+fi
+
 echo "== ad-hoc signing"
 while IFS= read -r f; do
   [ -L "$f" ] && continue
@@ -219,6 +330,7 @@ if [ -n "$PATCH_EXTRAS" ]; then
   done
 fi
 PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"
+if gstreamer_enabled; then GSTREAMER_JSON=true; else GSTREAMER_JSON=false; fi
 
 cat > "$WINE/share/wine/build-info.json" <<EOF
 {
@@ -227,7 +339,7 @@ cat > "$WINE/share/wine/build-info.json" <<EOF
   "wine": "${WINE_VERSION}",
   "dxmt": "${DXMT_VERSION}",
   "patchProfile": "${PATCH_PROFILE}",
-  "gstreamer": ${GSTREAMER},
+  "gstreamer": ${GSTREAMER_JSON},
   "overlay": "${OVERLAY_SHA}",
   "runner": "${RUNNER_LABEL}",
   "patches": [
@@ -247,6 +359,9 @@ if [ -z "${TAG:-}" ]; then
   if [ "$DXMT_VERSION" != "none" ]; then
     TAG="$TAG-dxmt-${DXMT_VERSION}"
   fi
+  if [ "$RUNTIME_REVISION" -gt 1 ]; then
+    TAG="$TAG-r${RUNTIME_REVISION}"
+  fi
 fi
 
 echo "== packing $TAG.tar.xz"
@@ -257,11 +372,12 @@ echo "== packing $TAG.tar.xz"
 SHA256="$(awk '{print $1}' "$OUT/$TAG.tar.xz.sha256")"
 REPO="${GITHUB_REPOSITORY:-OWNER/REPO}"
 python3 - "$OUT/manifest-entry.json" "$REPO" "$TAG" "$SHA256" \
-  "$WINE_VERSION" "$FLAVOR" "$DXMT_VERSION" "$PATCH_PROFILE" <<'PY'
+  "$WINE_VERSION" "$FLAVOR" "$DXMT_VERSION" "$PATCH_PROFILE" \
+  "$RUNTIME_REVISION" <<'PY'
 import json
 import sys
 
-path, repo, tag, sha, wine, flavor, dxmt, profile = sys.argv[1:9]
+path, repo, tag, sha, wine, flavor, dxmt, profile, revision = sys.argv[1:10]
 display = "Wine %s %s" % (wine, flavor)
 if profile != "base":
     display += " (%s)" % profile
@@ -275,7 +391,7 @@ entry = {
              else "vintner-%s-%s" % (flavor, profile.replace(",", "-")),
     "displayName": display,
     "version": wine,
-    "revision": 1,
+    "revision": int(revision),
     "sha256": sha,
     "remoteURL": "https://github.com/%s/releases/download/%s/%s.tar.xz" % (repo, tag, tag),
     "archive": {"winePathInArchive": "wine"},

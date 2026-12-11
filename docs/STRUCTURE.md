@@ -17,7 +17,7 @@ point; `NOTICE.md` carries licensing and provenance.
 docs/                project documentation
 patches/             patch files, manifests and the patch catalog
 scripts/             build, packaging and validation tools
-vendor/              pinned upstream inputs and reference notes
+vendor/              pinned upstream inputs, license texts and reference notes
 NOTICE.md            sources and licenses
 README.md            overview, usage and release format
 ```
@@ -37,6 +37,7 @@ README.md            overview, usage and release format
 | Patch inventory | `patches/catalog.json` | Exactly one entry per `.patch` or `.diff` file. |
 | Vendored source/recipe | `vendor/<name>/` | A pinned copy of an upstream tree. |
 | Reference note | `vendor/references/<name>.md` | Notes about a source that is deliberately not vendored. |
+| Third-party license text | `vendor/licenses/` | Copied into artifacts when the corresponding component is bundled. |
 | Generated output | outside the repo | `out/`, `build/`, `stage/`, archives and logs are ignored. |
 
 ## Naming conventions

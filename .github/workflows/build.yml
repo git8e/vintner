@@ -23,13 +23,17 @@ on:
         options: [auto, '0.81', '0.80', none]
         default: auto
       gstreamer:
-        description: 'Build winegstreamer (media playback)'
+        description: 'Build and bundle GStreamer (media playback)'
         type: boolean
         default: true
       force:
         description: 'Rebuild even if the release already exists'
         type: boolean
         default: false
+      runtime_revision:
+        description: 'Runtime release revision; values above 1 append -rN to the tag'
+        type: string
+        default: '1'
       publish:
         description: 'Publish a GitHub release'
         type: boolean
@@ -65,7 +69,8 @@ permissions:
   contents: write
 
 env:
-  PACKAGE_VERSION: '3'
+  PACKAGE_VERSION: '4'
+  STAGE_VERSION: '2'
   MACPORTS_VERSION: '2.12.7'
   OVERLAY_REPO: 'https://github.com/Gcenx/macports-wine.git'
 
@@ -94,6 +99,7 @@ jobs:
           DXMT: ${{ inputs.dxmt || 'auto' }}
           OVERLAY_REF: ${{ inputs.overlay_ref }}
           FORCE: ${{ inputs.force || 'false' }}
+          RUNTIME_REVISION: ${{ inputs.runtime_revision || '1' }}
           CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
           PATCH_EXTRAS: ${{ inputs.extras }}
         run: bash scripts/resolve.sh
@@ -113,6 +119,7 @@ jobs:
       DXMT_URL: ${{ needs.resolve.outputs.dxmt_url }}
       DXMT_SHA256: ${{ needs.resolve.outputs.dxmt_sha256 }}
       PATCH_EXTRAS: ${{ needs.resolve.outputs.patch_extras }}
+      RUNTIME_REVISION: ${{ inputs.runtime_revision || '1' }}
       OVERLAY_REF: ${{ inputs.overlay_ref }}
       CROSSOVER_VERSION: ${{ inputs.crossover_version || '26.3.0' }}
       RUNNER_LABEL: ${{ inputs.runner || 'macos-15-intel' }}
@@ -141,7 +148,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/out
-          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-pkg${{ env.PACKAGE_VERSION }}
+          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-r${{ env.RUNTIME_REVISION }}-pkg${{ env.PACKAGE_VERSION }}
 
       - name: Free disk space
         if: steps.out-cache.outputs.cache-hit != 'true'
@@ -232,7 +239,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/stage
-          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ steps.patchhash.outputs.sha }}
+          key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ steps.patchhash.outputs.sha }}-stage${{ env.STAGE_VERSION }}
 
       - name: Prepare overlay
         id: overlay
@@ -326,6 +333,12 @@ jobs:
             echo "Wine ${WINE_VERSION} (${FLAVOR}) for macOS x86_64."
             echo
             echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
+            if [ "${GSTREAMER:-false}" = "true" ]; then
+              echo "- Bundled GStreamer 1.28.x framework, plugins and scanner"
+            else
+              echo "- GStreamer not bundled; media support is provided by the consumer app"
+            fi
+            echo "- Relocatable MoltenVK ICD manifest"
             if [ -n "${PATCH_EXTRAS:-}" ]; then
               echo "- Optional patch groups: ${PATCH_EXTRAS}"
               case ",${PATCH_EXTRAS}," in
@@ -341,6 +354,9 @@ jobs:
               echo "- Optional patch groups: none (base build)"
             fi
             echo "- DXMT: ${DXMT_VERSION}"
+            if [ "${RUNTIME_REVISION:-1}" -gt 1 ]; then
+              echo "- Runtime revision: r${RUNTIME_REVISION}"
+            fi
             echo "- Built from WineHQ sources with the Gcenx MacPorts recipe."
             echo
             echo '```'
@@ -384,8 +400,8 @@ jobs:
           key: ${{ steps.stage-cache.outputs.cache-primary-key }}
 
       # Keep the MacPorts cache small and consistent: wine and the GStreamer
-      # framework live outside /opt/local (or are rebuilt from the cached
-      # distfile), so they must not stay registered in the cached registry.
+      # framework live outside /opt/local (the framework is copied into the
+      # stage), so they must not stay registered in the cached registry.
       - name: Trim MacPorts state
         if: always() && steps.out-cache.outputs.cache-hit != 'true'
         run: |

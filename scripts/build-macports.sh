@@ -4,6 +4,7 @@
 #
 # Usage: build-macports.sh <port-name> <stage-dir>
 # Env:   GSTREAMER=true|false (default true)
+#        GSTREAMER_FRAMEWORK (default /Library/Frameworks/GStreamer.framework)
 set -euo pipefail
 
 PORT="${1:?usage: build-macports.sh <port-name> <stage-dir>}"
@@ -70,9 +71,19 @@ for bundle in mono gecko; do
   fi
 done
 
-# share/vulkan is deliberately not staged: the MoltenVK ICD manifests point at
-# /opt/local/lib and the resulting runtime must not depend on MacPorts paths.
-# DXMT talks to Metal directly and does not need a Vulkan ICD.
+# Keep the framework in the stage, not in /Library/Frameworks: layer-2 cache
+# hits restore only this tree, and package.sh must be able to bundle GStreamer
+# without running MacPorts again.
+if [ "$GSTREAMER" = "true" ]; then
+  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
+  if [ ! -d "$FRAMEWORK" ]; then
+    echo "staging failed: $FRAMEWORK is missing (needed for GSTREAMER=true)" >&2
+    exit 1
+  fi
+  rm -rf "$STAGE/lib/GStreamer.framework"
+  cp -a "$FRAMEWORK" "$STAGE/lib/GStreamer.framework"
+  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework"
+fi
 
 test -x "$STAGE/bin/wine" || { echo "staging failed: bin/wine missing" >&2; exit 1; }
 test -d "$STAGE/lib/wine" || { echo "staging failed: lib/wine missing" >&2; exit 1; }

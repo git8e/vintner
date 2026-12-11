@@ -134,9 +134,12 @@ remain under Wine's LGPL-2.1-or-later terms.
 
 ## GStreamer
 
-Artifacts do **not** include GStreamer.framework; `winegstreamer.so` keeps its
-reference to `/Library/Frameworks/GStreamer.framework`. The consuming app
-installs that framework (LGPL); standalone use requires GStreamer 1.28.x.
+`gstreamer=true` artifacts include `lib/GStreamer.framework`, its plugins and
+`gst-plugin-scanner` (GStreamer 1.28.x, LGPL-2.1-or-later). The bundled framework
+is relocatable: `winegstreamer.so` and `winedmo.so` point at it with a relative
+`LC_RPATH`. The LGPL text is copied to
+`wine/share/wine/licenses/GStreamer-LGPL-2.1.txt`; include the corresponding
+source offer when redistributing. `gstreamer=false` artifacts do not contain it.
 
 ## Other runtime libraries
 

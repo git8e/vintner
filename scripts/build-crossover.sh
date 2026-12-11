@@ -5,11 +5,14 @@
 # Usage: build-crossover.sh <work-dir> <stage-dir>
 # Env:   CROSSOVER_VERSION (default 26.3.0)
 #        CROSSOVER_SHA256 (optional; when empty the digest is printed)
+#        GSTREAMER=true|false (default true)
+#        GSTREAMER_FRAMEWORK (default /Library/Frameworks/GStreamer.framework)
 set -euo pipefail
 
 WORK="${1:?usage: build-crossover.sh <work-dir> <stage-dir>}"
 STAGE="${2:?usage: build-crossover.sh <work-dir> <stage-dir>}"
 VERSION="${CROSSOVER_VERSION:-26.3.0}"
+GSTREAMER="${GSTREAMER:-true}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_ROOT="$SCRIPT_DIR/../patches/base"
 
@@ -51,6 +54,24 @@ sudo /opt/local/bin/port install \
   mingw-w64-wine-mono-11.3.0 \
   pkgconfig
 
+GSTREAMER_ARGS=(--without-ffmpeg --without-gstreamer)
+if [ "$GSTREAMER" = "true" ]; then
+  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
+  if [ ! -d "$FRAMEWORK" ]; then
+    echo "== installing GStreamer framework through MacPorts"
+    sudo /opt/local/bin/port install gstreamer.framework
+  fi
+  if [ ! -x "$FRAMEWORK/Commands/pkg-config" ]; then
+    echo "GStreamer pkg-config missing at $FRAMEWORK/Commands/pkg-config" >&2
+    exit 1
+  fi
+  export FFMPEG_CFLAGS="$("$FRAMEWORK/Commands/pkg-config" --cflags libavutil libavformat libavcodec)"
+  export FFMPEG_LIBS="$("$FRAMEWORK/Commands/pkg-config" --libs libavutil libavformat libavcodec)"
+  export GSTREAMER_CFLAGS="$("$FRAMEWORK/Commands/pkg-config" --cflags gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0)"
+  export GSTREAMER_LIBS="$("$FRAMEWORK/Commands/pkg-config" --libs gstreamer-1.0 gstreamer-video-1.0 gstreamer-audio-1.0 gstreamer-tag-1.0)"
+  GSTREAMER_ARGS=(--with-ffmpeg --with-gstreamer)
+fi
+
 echo "== extracting sources/wine"
 rm -rf sources/wine
 tar -xf "$TARBALL" sources/wine
@@ -79,7 +100,7 @@ echo "== configure"
     --with-coreaudio \
     --with-cups \
     --without-dbus \
-    --without-ffmpeg \
+    "${GSTREAMER_ARGS[@]}" \
     --without-fontconfig \
     --with-freetype \
     --with-gettext \
@@ -87,7 +108,6 @@ echo "== configure"
     --without-gphoto \
     --with-gnutls \
     --without-gssapi \
-    --without-gstreamer \
     --with-inotify \
     --without-krb5 \
     --with-mingw=/opt/local/libexec/llvm-mingw/bin/clang \
@@ -129,5 +149,13 @@ for bundle in mono gecko; do
     cp -a "/opt/local/share/wine/$bundle" "$STAGE/share/wine/"
   fi
 done
+
+if [ "$GSTREAMER" = "true" ]; then
+  FRAMEWORK="${GSTREAMER_FRAMEWORK:-/Library/Frameworks/GStreamer.framework}"
+  [ -d "$FRAMEWORK" ] || { echo "GStreamer.framework missing: $FRAMEWORK" >&2; exit 1; }
+  rm -rf "$STAGE/lib/GStreamer.framework"
+  cp -a "$FRAMEWORK" "$STAGE/lib/GStreamer.framework"
+  echo "staged $(du -sh "$STAGE/lib/GStreamer.framework" | awk '{print $1}') GStreamer.framework"
+fi
 
 test -x "$STAGE/bin/wine" || { echo "install failed: bin/wine missing" >&2; exit 1; }
