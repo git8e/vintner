@@ -188,12 +188,13 @@ HOSTDEPS="$OUT/host-deps.txt"
 : > "$HOSTDEPS"
 while IFS= read -r f; do
   file -b "$f" 2>/dev/null | grep -q "Mach-O" || continue
-  otool -L "$f" | tail -n +2 | awk '{print $1}' \
-    | grep -E '^(/opt/local|/usr/local|/Library/Frameworks/GStreamer\.framework)/' \
-    >> "$HOSTDEPS" || true
-  rpaths_of "$f" \
-    | grep -E '^(/opt/local|/usr/local)/|^/Library/Frameworks/GStreamer\.framework/' \
-    >> "$HOSTDEPS" || true
+  DEPS_HITS="$(otool -L "$f" | tail -n +2 | awk '{print $1}' \
+    | grep -E '^(/opt/local|/usr/local|/Library/Frameworks/GStreamer\.framework)/' || true)"
+  RPATH_HITS="$(rpaths_of "$f" \
+    | grep -E '^(/opt/local|/usr/local)/|^/Library/Frameworks/GStreamer\.framework/' || true)"
+  if [ -n "$DEPS_HITS$RPATH_HITS" ]; then
+    printf '== %s\n%s\n%s\n' "$f" "$DEPS_HITS" "$RPATH_HITS" >> "$HOSTDEPS"
+  fi
 done < <(find "$WINE/bin" "$WINE/lib" -type f)
 if [ -s "$HOSTDEPS" ]; then
   sort -u "$HOSTDEPS" >&2

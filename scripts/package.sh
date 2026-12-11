@@ -238,6 +238,15 @@ for pattern in \
   done
 done
 
+# bundle_deps and the dlopen list above add files that were not in the original
+# Mach-O list. Rebuild it so the host-rpath pass also covers those copies.
+: > "$MACHO_LIST"
+while IFS= read -r f; do
+  if file -b "$f" 2>/dev/null | grep -q "Mach-O"; then
+    echo "$f" >> "$MACHO_LIST"
+  fi
+done < <(find "$WINE/bin" "$WINE/lib" -type f)
+
 # Drop build-host LC_RPATHs now that all dependencies live in the runtime.
 # The original /opt/local/lib paths are harmless on the build machine but point
 # at nothing on a clean Mac and make a "self-contained" claim misleading.
