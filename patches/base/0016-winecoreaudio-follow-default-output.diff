@@ -1,0 +1,165 @@
+# Follow the macOS default output device for running shared-mode render streams.
+# The launcher enables this with WHISKY_AUDIO_FOLLOW=1; WHISKY_AUDIO_FOLLOW=0
+# keeps the previous behaviour without an injected AudioToolbox shim.
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -41,6 +41,7 @@
+ #include <sys/ioctl.h>
+ #include <fcntl.h>
+ #include <fenv.h>
++#include <pthread.h>
+ #include <unistd.h>
+ 
+ #include <CoreAudio/CoreAudio.h>
+@@ -102,6 +103,7 @@
+     INT32 getbuf_last;
+     WAVEFORMATEX *fmt;
+     BYTE *local_buffer, *cap_buffer, *wrap_buffer, *resamp_buffer, *tmp_buffer;
++    struct coreaudio_stream *next;
+ };
+ 
+ static ULONG_PTR zero_bits = 0;
+@@ -129,6 +131,114 @@
+     return (struct coreaudio_stream *)(UINT_PTR)h;
+ }
+ 
++static pthread_mutex_t default_output_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_once_t default_output_once = PTHREAD_ONCE_INIT;
++static struct coreaudio_stream *default_output_streams;
++
++static BOOL follow_default_output(void)
++{
++    const char *value = getenv("WHISKY_AUDIO_FOLLOW");
++
++    return !value || strcmp(value, "0");
++}
++
++/* Move a running output unit to another device without rebuilding its format.
++ * The launcher enables this path only when the user asked for audio to follow
++ * the macOS default output; every failure leaves the unit on its old device. */
++static OSStatus retarget_stream(struct coreaudio_stream *stream, AudioDeviceID device)
++{
++    AudioDeviceID old_device = stream->dev_id;
++    OSStatus sc;
++
++    if (!stream->unit || old_device == device) return noErr;
++
++    sc = AudioOutputUnitStop(stream->unit);
++    if (sc != noErr)
++    {
++        WARN("failed to stop stream %p: %x\n", stream, (int)sc);
++        return sc;
++    }
++
++    sc = AudioUnitSetProperty(stream->unit, kAudioOutputUnitProperty_CurrentDevice,
++                              kAudioUnitScope_Global, 0, &device, sizeof(device));
++    if (sc != noErr)
++    {
++        WARN("failed to retarget stream %p to device %u: %x\n",
++             stream, (unsigned int)device, (int)sc);
++        AudioOutputUnitStart(stream->unit);
++        return sc;
++    }
++
++    stream->dev_id = device;
++    sc = AudioOutputUnitStart(stream->unit);
++    if (sc != noErr)
++    {
++        WARN("failed to restart stream %p on device %u: %x\n",
++             stream, (unsigned int)device, (int)sc);
++        if (AudioUnitSetProperty(stream->unit, kAudioOutputUnitProperty_CurrentDevice,
++                                 kAudioUnitScope_Global, 0, &old_device,
++                                 sizeof(old_device)) == noErr)
++            stream->dev_id = old_device;
++        AudioOutputUnitStart(stream->unit);
++    }
++    return sc;
++}
++
++static OSStatus default_output_listener(AudioObjectID object, UInt32 n_addresses,
++                                        const AudioObjectPropertyAddress *addresses,
++                                        void *client)
++{
++    AudioObjectPropertyAddress addr;
++    AudioDeviceID device = kAudioObjectUnknown;
++    struct coreaudio_stream *stream;
++    UInt32 size = sizeof(device);
++    OSStatus sc;
++
++    (void)object;
++    (void)n_addresses;
++    (void)addresses;
++    (void)client;
++
++    if (!follow_default_output()) return noErr;
++
++    addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
++    addr.mScope = kAudioObjectPropertyScopeGlobal;
++    addr.mElement = kAudioObjectPropertyElementMain;
++    sc = AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, NULL,
++                                    &size, &device);
++    if (sc != noErr || device == kAudioObjectUnknown)
++    {
++        WARN("failed to read the default output device: %x\n", (int)sc);
++        return noErr;
++    }
++
++    pthread_mutex_lock(&default_output_lock);
++    for (stream = default_output_streams; stream; stream = stream->next)
++    {
++        if (stream->flow != eRender || stream->share != AUDCLNT_SHAREMODE_SHARED)
++            continue;
++        retarget_stream(stream, device);
++    }
++    pthread_mutex_unlock(&default_output_lock);
++    return noErr;
++}
++
++static void default_output_init(void)
++{
++    AudioObjectPropertyAddress addr;
++    OSStatus sc;
++
++    if (!follow_default_output()) return;
++
++    addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
++    addr.mScope = kAudioObjectPropertyScopeGlobal;
++    addr.mElement = kAudioObjectPropertyElementMain;
++    sc = AudioObjectAddPropertyListener(kAudioObjectSystemObject, &addr,
++                                        default_output_listener, NULL);
++    if (sc != noErr)
++        WARN("failed to register the default output listener: %x\n", (int)sc);
++}
++
+ /* copied from kernelbase */
+ static int muldiv( int a, int b, int c )
+ {
+@@ -1352,6 +1462,12 @@
+         free(stream->fmt);
+         free(stream);
+     } else {
++        pthread_once(&default_output_once, default_output_init);
++        pthread_mutex_lock(&default_output_lock);
++        stream->next = default_output_streams;
++        default_output_streams = stream;
++        pthread_mutex_unlock(&default_output_lock);
++
+         *params->channel_count = params->fmt->nChannels;
+         *params->stream = (stream_handle)(UINT_PTR)stream;
+     }
+@@ -1363,8 +1479,15 @@
+ {
+     struct release_stream_params *params = args;
+     struct coreaudio_stream *stream = handle_get_stream(params->stream);
++    struct coreaudio_stream **link;
+     SIZE_T size;
+ 
++    pthread_mutex_lock(&default_output_lock);
++    link = &default_output_streams;
++    while (*link && *link != stream) link = &(*link)->next;
++    if (*link) *link = stream->next;
++    pthread_mutex_unlock(&default_output_lock);
++
+     if(stream->timer_thread){
+         stream->please_quit = TRUE;
+         NtWaitForSingleObject(stream->timer_thread, FALSE, NULL);

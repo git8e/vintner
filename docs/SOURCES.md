@@ -49,6 +49,12 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
   `CAMetalLayer` and a Wine 11.23 `macdrv_client_surface_create()` helper.
 - `0015-winemetal-new-stub.diff` — from `riverfog7`, with the `configure` hunk
   regenerated for Wine 11.23.
+- `0016-winecoreaudio-follow-default-output.diff` — Vintner implementation of
+  default-output following inside `winecoreaudio.drv`; behavior-compatible with
+  Whisky's opt-in helper without injecting the helper dylib.
+- `0017-winemac-native-app-icon.diff` — Vintner implementation of the macOS
+  icon treatment and early Dock publish inside `winemac.drv`; no helper dylib
+  is linked or bundled.
 
 ### Anti-cheat layer
 

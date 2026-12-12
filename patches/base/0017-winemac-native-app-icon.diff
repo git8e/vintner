@@ -1,0 +1,465 @@
+# Render Windows application icons with the macOS squircle template inside
+# winemac.drv, and optionally publish/bounce the Dock tile before the first
+# window appears (WHISKY_DOCK_BOUNCE=1, WHISKY_DOCK_CLAIM=<file>).
+--- a/dlls/winemac.drv/image.c
++++ b/dlls/winemac.drv/image.c
+@@ -25,9 +25,341 @@
+ #include "config.h"
+ #include "macdrv.h"
+ 
++#include <math.h>
++#include <stdlib.h>
++
+ WINE_DEFAULT_DEBUG_CHANNEL(image);
+ 
++#define APP_ICON_CANVAS_SIZE 1024
++#define APP_ICON_CONTENT_INSET 100.0
++#define APP_ICON_SQUIRCLE_EXPONENT 4.5
++#define APP_ICON_SQUIRCLE_SEGMENTS 2048
++#define APP_ICON_INNER_FRACTION 0.68
++#define APP_ICON_LARGE_INNER_FRACTION 0.80
++#define APP_ICON_TINT_AMOUNT 0.07
++#define APP_ICON_ANALYSIS_PIXELS 256
+ 
++struct app_icon_analysis
++{
++    BOOL corners_opaque;
++    CGRect bounds;
++    CGFloat average_red;
++    CGFloat average_green;
++    CGFloat average_blue;
++};
++
++/* The Dock expects a macOS-style rounded-square icon.  Windows executable
++ * icons are arbitrary bitmaps, so render them on the same 1024px canvas that
++ * native applications use.  This runs in the existing application-icon path,
++ * which means every Wine process gets the treatment without a launcher-side
++ * dylib injection. */
++static CGPathRef create_app_icon_path(CGRect rect)
++{
++    CGMutablePathRef path = CGPathCreateMutable();
++    CGFloat horizontal = rect.size.width / 2;
++    CGFloat vertical = rect.size.height / 2;
++    CGFloat exponent = 2.0 / APP_ICON_SQUIRCLE_EXPONENT;
++    int i;
++
++    if (!path) return NULL;
++
++    for (i = 0; i <= APP_ICON_SQUIRCLE_SEGMENTS; i++)
++    {
++        CGFloat angle = (CGFloat)i / APP_ICON_SQUIRCLE_SEGMENTS * 2 * 3.14159265358979323846;
++        CGFloat cosine = cos(angle);
++        CGFloat sine = sin(angle);
++        CGFloat x = horizontal * (cosine < 0 ? -1 : 1) * pow(fabs(cosine), exponent);
++        CGFloat y = vertical * (sine < 0 ? -1 : 1) * pow(fabs(sine), exponent);
++        CGFloat point_x = CGRectGetMidX(rect) + x;
++        CGFloat point_y = CGRectGetMidY(rect) + y;
++
++        if (!i) CGPathMoveToPoint(path, NULL, point_x, point_y);
++        else CGPathAddLineToPoint(path, NULL, point_x, point_y);
++    }
++    CGPathCloseSubpath(path);
++    return path;
++}
++
++static BOOL analyze_app_icon(CGImageRef source, struct app_icon_analysis *analysis)
++{
++    const size_t size = APP_ICON_ANALYSIS_PIXELS;
++    const size_t stride = size * 4;
++    unsigned char *data;
++    CGColorSpaceRef color_space;
++    CGContextRef context;
++    size_t min_x = size, min_y = size, max_x = 0, max_y = 0;
++    CGFloat red = 0, green = 0, blue = 0;
++    size_t count = 0, x, y;
++    BOOL has_bounds = FALSE;
++
++    data = calloc(size * size, 4);
++    if (!data) return FALSE;
++
++    color_space = CGColorSpaceCreateDeviceRGB();
++    if (!color_space)
++    {
++        free(data);
++        return FALSE;
++    }
++
++    context = CGBitmapContextCreate(data, size, size, 8, stride, color_space,
++                                    kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
++    CGColorSpaceRelease(color_space);
++    if (!context)
++    {
++        free(data);
++        return FALSE;
++    }
++
++    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
++    CGContextDrawImage(context, CGRectMake(0, 0, size, size), source);
++    CGContextRelease(context);
++
++    analysis->corners_opaque = data[3] >= 250
++        && data[(size - 1) * 4 + 3] >= 250
++        && data[(size * (size - 1)) * 4 + 3] >= 250
++        && data[(size * size - 1) * 4 + 3] >= 250;
++
++    for (y = 0; y < size; y++)
++    {
++        for (x = 0; x < size; x++)
++        {
++            size_t index = (y * size + x) * 4;
++            unsigned char alpha = data[index + 3];
++
++            if (alpha > 8)
++            {
++                if (!has_bounds)
++                {
++                    min_x = max_x = x;
++                    min_y = max_y = y;
++                    has_bounds = TRUE;
++                }
++                else
++                {
++                    if (x < min_x) min_x = x;
++                    if (y < min_y) min_y = y;
++                    if (x > max_x) max_x = x;
++                    if (y > max_y) max_y = y;
++                }
++            }
++            if (alpha > 128)
++            {
++                red += data[index];
++                green += data[index + 1];
++                blue += data[index + 2];
++                count++;
++            }
++        }
++    }
++
++    free(data);
++
++    if (!has_bounds || !count) return FALSE;
++
++    analysis->bounds = CGRectMake((CGFloat)min_x / size, (CGFloat)min_y / size,
++                                  (CGFloat)(max_x - min_x + 1) / size,
++                                  (CGFloat)(max_y - min_y + 1) / size);
++    analysis->average_red = red / count / 255.0;
++    analysis->average_green = green / count / 255.0;
++    analysis->average_blue = blue / count / 255.0;
++    return TRUE;
++}
++
++static BOOL begin_app_icon_shadow(CGContextRef context, CGPathRef path)
++{
++    CGColorSpaceRef color_space = CGColorSpaceCreateDeviceRGB();
++    CGFloat components[4] = {0, 0, 0, 0.20};
++    CGColorRef color;
++
++    if (!color_space) return FALSE;
++    color = CGColorCreate(color_space, components);
++    CGColorSpaceRelease(color_space);
++    if (!color) return FALSE;
++
++    CGContextSaveGState(context);
++    CGContextSetShadowWithColor(context, CGSizeMake(0, -10), 24, color);
++    CGColorRelease(color);
++    CGContextBeginTransparencyLayer(context, NULL);
++    CGContextAddPath(context, path);
++    CGContextClip(context);
++    return TRUE;
++}
++
++static void end_app_icon_shadow(CGContextRef context)
++{
++    CGContextEndTransparencyLayer(context);
++    CGContextRestoreGState(context);
++}
++
++static void stroke_app_icon_path(CGContextRef context, CGPathRef path,
++                                 CGFloat red, CGFloat green, CGFloat blue,
++                                 CGFloat alpha, CGFloat width)
++{
++    CGColorSpaceRef color_space = CGColorSpaceCreateDeviceRGB();
++    CGFloat components[4] = {red, green, blue, alpha};
++    CGColorRef color;
++
++    if (!color_space) return;
++    color = CGColorCreate(color_space, components);
++    CGColorSpaceRelease(color_space);
++    if (!color) return;
++
++    CGContextSaveGState(context);
++    CGContextAddPath(context, path);
++    CGContextSetStrokeColorWithColor(context, color);
++    CGContextSetLineWidth(context, width);
++    CGContextStrokePath(context);
++    CGColorRelease(color);
++    CGContextRestoreGState(context);
++}
++
++static void draw_full_bleed_app_icon(CGImageRef source, CGContextRef context,
++                                     CGRect content, CGPathRef path)
++{
++    CGFloat source_width = CGImageGetWidth(source);
++    CGFloat source_height = CGImageGetHeight(source);
++    CGFloat scale = fmax(content.size.width / source_width,
++                         content.size.height / source_height);
++    CGFloat width = source_width * scale;
++    CGFloat height = source_height * scale;
++
++    if (begin_app_icon_shadow(context, path))
++    {
++        CGContextDrawImage(context, CGRectMake(CGRectGetMidX(content) - width / 2,
++                                               CGRectGetMidY(content) - height / 2,
++                                               width, height), source);
++        end_app_icon_shadow(context);
++    }
++    stroke_app_icon_path(context, path, 1, 1, 1, 0.30, 2);
++}
++
++static void draw_plated_app_icon(CGImageRef source, CGContextRef context,
++                                 const struct app_icon_analysis *analysis,
++                                 CGRect content, CGPathRef path,
++                                 CGColorSpaceRef color_space)
++{
++    CGFloat base_red = 1 - (1 - analysis->average_red) * APP_ICON_TINT_AMOUNT;
++    CGFloat base_green = 1 - (1 - analysis->average_green) * APP_ICON_TINT_AMOUNT;
++    CGFloat base_blue = 1 - (1 - analysis->average_blue) * APP_ICON_TINT_AMOUNT;
++    CGFloat components[8] = {
++        base_red, base_green, base_blue, 1,
++        base_red * 0.94, base_green * 0.94, base_blue * 0.94, 1
++    };
++    CGFloat locations[2] = {0, 1};
++    CGGradientRef gradient;
++    CGFloat source_width, source_height, scale, draw_width, draw_height;
++    CGFloat bounds_center_x, bounds_center_y, inner_size;
++    CGRect inner;
++    BOOL full_square;
++
++    gradient = CGGradientCreateWithColorComponents(color_space, components, locations, 2);
++    if (!gradient) return;
++
++    if (begin_app_icon_shadow(context, path))
++    {
++        CGContextDrawLinearGradient(context, gradient,
++                                    CGPointMake(CGRectGetMidX(content), CGRectGetMaxY(content)),
++                                    CGPointMake(CGRectGetMidX(content), CGRectGetMinY(content)), 0);
++        end_app_icon_shadow(context);
++    }
++    CGGradientRelease(gradient);
++
++    stroke_app_icon_path(context, path, 1, 1, 1, 0.75, 2);
++
++    full_square = analysis->bounds.size.width > 0.9 && analysis->bounds.size.height > 0.9;
++    inner_size = content.size.width * (full_square ? APP_ICON_LARGE_INNER_FRACTION
++                                                   : APP_ICON_INNER_FRACTION);
++    inner = CGRectMake(CGRectGetMidX(content) - inner_size / 2,
++                       CGRectGetMidY(content) - inner_size / 2,
++                       inner_size, inner_size);
++
++    source_width = CGImageGetWidth(source);
++    source_height = CGImageGetHeight(source);
++    scale = fmin(inner.size.width / (analysis->bounds.size.width * source_width),
++                 inner.size.height / (analysis->bounds.size.height * source_height));
++    draw_width = source_width * scale;
++    draw_height = source_height * scale;
++    bounds_center_x = (analysis->bounds.origin.x + analysis->bounds.size.width / 2) * draw_width;
++    bounds_center_y = (analysis->bounds.origin.y + analysis->bounds.size.height / 2) * draw_height;
++
++    CGContextDrawImage(context, CGRectMake(inner.origin.x + inner.size.width / 2 - bounds_center_x,
++                                           inner.origin.y + inner.size.height / 2 - bounds_center_y,
++                                           draw_width, draw_height), source);
++}
++
++static CGImageRef create_templated_app_icon(CGImageRef source)
++{
++    const size_t pixels = APP_ICON_CANVAS_SIZE;
++    struct app_icon_analysis analysis;
++    CGColorSpaceRef color_space;
++    CGContextRef context;
++    CGPathRef path;
++    CGRect content;
++    CGImageRef result;
++
++    if (!source || !CGImageGetWidth(source) || !CGImageGetHeight(source)) return NULL;
++    if (!analyze_app_icon(source, &analysis)) return NULL;
++
++    color_space = CGColorSpaceCreateDeviceRGB();
++    if (!color_space) return NULL;
++
++    context = CGBitmapContextCreate(NULL, pixels, pixels, 8, 0, color_space,
++                                    kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
++    if (!context)
++    {
++        CGColorSpaceRelease(color_space);
++        return NULL;
++    }
++
++    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
++    CGContextSetShouldAntialias(context, TRUE);
++    CGContextClearRect(context, CGRectMake(0, 0, pixels, pixels));
++
++    content = CGRectMake(APP_ICON_CONTENT_INSET, APP_ICON_CONTENT_INSET,
++                         pixels - APP_ICON_CONTENT_INSET * 2,
++                         pixels - APP_ICON_CONTENT_INSET * 2);
++    path = create_app_icon_path(content);
++    if (!path)
++    {
++        CGContextRelease(context);
++        CGColorSpaceRelease(color_space);
++        return NULL;
++    }
++
++    if (analysis.corners_opaque)
++        draw_full_bleed_app_icon(source, context, content, path);
++    else
++        draw_plated_app_icon(source, context, &analysis, content, path, color_space);
++
++    CGPathRelease(path);
++    result = CGBitmapContextCreateImage(context);
++    CGContextRelease(context);
++    CGColorSpaceRelease(color_space);
++    return result;
++}
++
++static CGImageRef largest_app_icon(CFArrayRef images)
++{
++    CGImageRef best = NULL;
++    size_t best_area = 0;
++    CFIndex i, count = CFArrayGetCount(images);
++
++    for (i = 0; i < count; i++)
++    {
++        CGImageRef image = (CGImageRef)CFArrayGetValueAtIndex(images, i);
++        size_t area = CGImageGetWidth(image) * CGImageGetHeight(image);
++
++        if (area > best_area)
++        {
++            best = image;
++            best_area = area;
++        }
++    }
++    return best;
++}
++
++
+ /***********************************************************************
+  *              create_cgimage_from_icon_bitmaps
+  */
+@@ -292,6 +624,25 @@
+         CFRelease(images);
+         images = NULL;
+     }
++
++    if (images)
++    {
++        CGImageRef best = largest_app_icon(images);
++        CGImageRef templated = create_templated_app_icon(best);
+ 
++        if (templated)
++        {
++            CFMutableArrayRef templated_images = CFArrayCreateMutable(NULL, 1,
++                                                                      &kCFTypeArrayCallBacks);
++            if (templated_images)
++            {
++                CFArrayAppendValue(templated_images, templated);
++                CFRelease(images);
++                images = templated_images;
++            }
++            CGImageRelease(templated);
++        }
++    }
++
+     return images;
+ }
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -26,6 +26,11 @@
+ #import "cocoa_event.h"
+ #import "cocoa_window.h"
+ 
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
+@@ -103,11 +108,13 @@
+ @property (retain, nonatomic) NSTimer* cursorTimer;
+ @property (retain, nonatomic) NSCursor* cursor;
+ @property (retain, nonatomic) NSImage* applicationIcon;
++@property (nonatomic) BOOL foregroundInitialized;
+ @property (readonly, nonatomic) BOOL inputSourceIsInputMethod;
+ @property (retain, nonatomic) WineWindow* mouseCaptureWindow;
+ 
+     - (void) setupObservations;
+     - (void) applicationDidBecomeActive:(NSNotification *)notification;
++    - (void) showLaunchDockIconIfNeeded;
+ 
+     static void PerformRequest(void *info);
+ 
+@@ -118,6 +125,7 @@
+ 
+     @synthesize keyboardType, lastFlagsChanged;
+     @synthesize applicationIcon;
++    @synthesize foregroundInitialized;
+     @synthesize cursorFrames, cursorTimer, cursor;
+     @synthesize mouseCaptureWindow;
+     @synthesize lastSetCursorPositionTime;
+@@ -224,7 +232,7 @@
+ 
+     - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+     {
+-        if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
++        if (!self.foregroundInitialized)
+         {
+             NSMenu* mainMenu;
+             NSMenu* submenu;
+@@ -232,6 +240,7 @@
+             NSString* title;
+             NSMenuItem* item;
+ 
++            self.foregroundInitialized = YES;
+             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+ 
+             if (activateIfTransformed)
+@@ -1065,8 +1074,38 @@
+         }
+ 
+         self.applicationIcon = nsimage;
++        [self showLaunchDockIconIfNeeded];
+     }
+ 
++    /* Wine normally turns itself into a regular application only when the
++     * first window is created.  A game can spend a long time loading before
++     * that happens, so the launcher asks us to publish the Dock tile (and
++     * bounce it once) as soon as the process has an application icon.  The
++     * optional claim file keeps multi-process launches to a single tile. */
++    - (void) showLaunchDockIconIfNeeded
++    {
++        static BOOL shown;
++        const char *enabled = getenv("WHISKY_DOCK_BOUNCE");
++        const char *claim = getenv("WHISKY_DOCK_CLAIM");
++        int fd;
++
++        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++
++        if (claim && *claim)
++        {
++            fd = open(claim, O_CREAT | O_EXCL | O_WRONLY, 0600);
++            if (fd < 0) return;
++            close(fd);
++        }
++
++        shown = YES;
++        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
++        if (self.applicationIcon)
++            [NSApp setApplicationIconImage:self.applicationIcon];
++        if (![NSApp isActive])
++            [NSApp requestUserAttention:NSInformationalRequest];
++    }
++
+     - (void) handleCommandTab
+     {
+         if ([NSApp isActive])

@@ -3,14 +3,15 @@
 Vintner applies patches in three layers:
 
 1. the upstream Gcenx MacPorts recipe and its own patches;
-2. `0900-winemac-DXMT-export.diff` and `0901-winemetal-new-stub.diff`, which
-   the DXMT runtime needs;
+2. the four required base patches: `0900`/`0901` for DXMT, `0902` for native
+   audio-follow, and `0903` for native Dock icons and startup feedback;
 3. optional patch groups selected at build time.
 
 The base build (empty `PATCH_EXTRAS`) contains layers 1 and 2 only. It does not
 contain anti-cheat, msync or program-specific code. It is not an unmodified
-upstream build: the Gcenx recipe and the two DXMT patches remain, because the
-runtime cannot be built or use DXMT without them. The optional groups exist
+upstream build: the Gcenx recipe and the four base patches remain, because the
+runtime cannot be built or provide its native macOS integration without them.
+The optional groups exist
 only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
 or `crossover` fails instead of producing a mislabeled runtime.
 
@@ -92,19 +93,35 @@ wine-11.23-devel-anticheat-game-performance-dxmt-0.81
 
 ## Base patches
 
-Base patches live in [`patches/base/`](../patches/base/) and are applied to
-every flavor and every patch profile.
+Base patches live in [`patches/base/`](../patches/base/) and are applied by
+`prepare-overlay.sh` to every MacPorts overlay flavor and patch profile. The
+legacy `build-crossover.sh` still applies only the DXMT pair; `0016`/`0017`
+target the WineHQ 11.23 source tree.
 
 | Patch | Source | Purpose |
 | --- | --- | --- |
 | `0014-winemac-DXMT-export.diff` | CodeWeavers CrossOver 26.3.0 (hack 22435), via `riverfog7/macports-wine`; ported to WineHQ 11.23 | Export the 80-byte `macdrv_functions` table from `winemac.so` so DXMT can create Metal views |
 | `0015-winemetal-new-stub.diff` | `riverfog7/macports-wine`; `configure` regenerated for WineHQ 11.23 | Add the `winemetal.dll` stub module that DXMT's PE module replaces |
+| `0016-winecoreaudio-follow-default-output.diff` | Vintner; behavior-compatible with Whisky's opt-in audio-follow helper | Add a CoreAudio property listener that retargets active shared-mode render streams when the macOS default output changes |
+| `0017-winemac-native-app-icon.diff` | Vintner; behavior-compatible with Whisky's icon-template and launch helpers | Render Wine application icons as macOS squircles in the original `winemac.drv` icon path, and optionally publish/bounce the Dock tile before the first window |
 
-`0014` and `0015` are installed as `0900` and `0901` so they cannot collide with
-the numbered CrossOver patches already in the Gcenx Portfile. The `0014` port
-keeps the DXMT ABI sizes but uses Wine 11.23's `WineWindow`, `WineContentView`,
+`0014`–`0017` are installed as `0900`–`0903` so they cannot collide with the
+numbered CrossOver patches already in the Gcenx Portfile. The `0014` port keeps
+the DXMT ABI sizes but uses Wine 11.23's `WineWindow`, `WineContentView`,
 `MTLDevice_id`, `WineMetalView` and `CAMetalLayer` types and a Wine 11.23
 `macdrv_client_surface_create()` helper.
+
+`0016` follows the default output device only for shared-mode render streams.
+The native path is enabled by default for a runtime that contains the patch;
+set `WHISKY_AUDIO_FOLLOW=0` to disable it. The launcher sets `1` or `0` from the
+per-bottle setting, and older runtimes keep the injected AudioToolbox shim.
+
+`0017` replaces the launcher's `WhiskyIconTemplate.dylib` injection. The
+`winemac.drv` image path now templates the executable icon before it reaches
+`NSApplication`. When `WHISKY_DOCK_BOUNCE=1` is set, the process turns itself
+into a regular application and requests attention as soon as the icon is
+available; `WHISKY_DOCK_CLAIM` optionally names a file used with `O_EXCL` so
+only one process in a multi-process launch publishes the tile.
 
 ## `anticheat` group
 
@@ -189,7 +206,12 @@ launcher compatibility helpers, not anti-cheat bypasses.
 
 - Every active patch applies with `patch -p1 --fuzz=0` to Wine 11.23 in the
   order above.
-- The affected sources compile with the macOS x86_64 toolchain.
+- The previously published base patches are compile-tested in CI. The new
+  `0016`/`0017` files have been compiled into a Wine 11.23 x86_64 build. A
+  clean-prefix run of `0017` created the Dock claim file and registered the
+  Wine process as a foreground application. Output-device switching, the
+  visual icon result and the full multi-process single-tile path are still
+  required before a runtime can advertise both native features.
 - `scripts/check-catalog.py` verifies that every patch file has one catalog
   entry and that `game/manifest` lists every program patch.
 - `verify.sh` checks that base builds contain none of the optional markers, and

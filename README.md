@@ -42,10 +42,13 @@ tar -xf wine-*.tar.xz
 WINEPREFIX=$HOME/.wine-test ./wine/bin/wine --version
 ```
 
-The base build is Wine plus the Gcenx recipe and the DXMT patches. It contains
-no anti-cheat, msync or game-specific patches, but it is not an unmodified
-upstream build: the recipe and DXMT exports are required for the runtime. The
-`extras` input adds optional groups:
+The base build is Wine plus the Gcenx recipe and the four base patches (DXMT
+exports, native audio-follow, and native Dock icon/startup handling). It
+contains no anti-cheat, msync or game-specific patches, but it is not an
+unmodified upstream build: the recipe and those base patches are required for
+the runtime. The published `r2` runtime predates the native audio/icon patches;
+it keeps the launcher's fallback dylib and beacon until a new revision is
+built and tested. The `extras` input adds optional groups:
 
 - `anticheat`: the general KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
   `wpprecorder.sys`), the `RtlWalkFrameChain` guard and the Rosetta

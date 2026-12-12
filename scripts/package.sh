@@ -418,6 +418,11 @@ entry = {
     "recommended": profile == "base",
     "patchProfile": profile,
 }
+if flavor != "crossover":
+    # The MacPorts overlay applies the native base patches. The legacy
+    # CrossOver build script still applies only the DXMT pair.
+    entry["nativeAudioFollow"] = True
+    entry["nativeDockIcon"] = True
 if dxmt != "none":
     entry["renderBackend"] = "dxmt"
     entry["bundledDXMT"] = True

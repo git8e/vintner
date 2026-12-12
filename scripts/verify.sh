@@ -96,6 +96,21 @@ case "$MACDRV_EXPORTS" in
 esac
 echo "ok: winemac.so exports macdrv_functions"
 
+echo "== native runtime features"
+if [ "${FLAVOR:-devel}" = "crossover" ]; then
+  echo "skip: the legacy CrossOver build applies only the DXMT patches"
+else
+  COREAUDIO="$WINE/lib/wine/x86_64-unix/winecoreaudio.so"
+  [ -f "$COREAUDIO" ] || fail "winecoreaudio.so missing (0016 patch cannot be present)"
+  has_ansi_string "$COREAUDIO" "WHISKY_AUDIO_FOLLOW" \
+    || fail "winecoreaudio.so has no default-output follower (0016 patch not applied?)"
+  has_ansi_string "$MACDRV" "WHISKY_DOCK_BOUNCE" \
+    || fail "winemac.so has no native Dock startup handling (0017 patch not applied?)"
+  has_ansi_string "$MACDRV" "WHISKY_DOCK_CLAIM" \
+    || fail "winemac.so has no native Dock claim handling (0017 patch not applied?)"
+  echo "ok: native audio-follow and Dock icon patches compiled in"
+fi
+
 echo "== winemetal module"
 [ -f "$WINE/lib/wine/x86_64-windows/winemetal.dll" ] || fail "winemetal.dll missing (0015 patch not applied?)"
 

@@ -23,15 +23,17 @@ runtime.
 
 ## Base patches
 
-The two base files started from
+The two DXMT base files started from
 [`riverfog7/macports-wine`](https://github.com/riverfog7/macports-wine),
 `emulators/wine-stable/files/`, and were ported to the WineHQ 11.23 `devel`
-tree used by Vintner:
+tree used by Vintner. Two Vintner-owned patches add native macOS integration:
 
-| File | Upstream file | What it does |
+| File | Source | What it does |
 | --- | --- | --- |
-| `base/0014-winemac-DXMT-export.diff` | `0014-winemac-DXMT-export.diff` | Exports `macdrv_functions` from `winemac.so`; the 80-byte table and 120-byte window snapshot match DXMT 0.81. |
-| `base/0015-winemetal-new-stub.diff` | `0015-winemetal-new-stub.diff` | Adds the `winemetal.dll` stub module that DXMT's PE module replaces. |
+| `base/0014-winemac-DXMT-export.diff` | `riverfog7/macports-wine` | Exports `macdrv_functions` from `winemac.so`; the 80-byte table and 120-byte window snapshot match DXMT 0.81. |
+| `base/0015-winemetal-new-stub.diff` | `riverfog7/macports-wine` | Adds the `winemetal.dll` stub module that DXMT's PE module replaces. |
+| `base/0016-winecoreaudio-follow-default-output.diff` | Vintner | Follows the macOS default output device for active shared-mode render streams. |
+| `base/0017-winemac-native-app-icon.diff` | Vintner | Applies the macOS squircle template in `winemac.drv` and optionally publishes/bounces the Dock tile early. |
 
 The upstream `0014` targets an older Wine/CrossOver tree. Its helper
 `macdrv_client_surface_create()` no longer exists in Wine 11.23, and the
@@ -41,14 +43,24 @@ Wine 11.23 implementation of `macdrv_client_surface_create()`, and keeps the
 DXMT ABI sizes fixed with compile-time assertions. `0015` carries the
 `configure` lines for Wine 11.23 instead of the older generated file.
 
-`prepare-overlay.sh` installs them as `0900-winemac-DXMT-export.diff` and
-`0901-winemetal-new-stub.diff` so they cannot collide with the numbered
-CrossOver patches that already exist in the Gcenx Portfile.
+`0016` enables audio-follow by default when compiled in; set
+`WHISKY_AUDIO_FOLLOW=0` to disable it. `0017` is always active for application
+icons. Launchers that want early Dock feedback set `WHISKY_DOCK_BOUNCE=1` and
+optionally `WHISKY_DOCK_CLAIM=<unique-file>`; they can then stop launching a
+separate beacon app.
 
-Both patches apply with `patch -p1 --fuzz=0` to `wine-11.23`, and the modified
-`winemac.drv` sources compile with the macOS x86_64 clang toolchain. The
-exported table is 80 bytes and matches the `macdrv_functions_t` layout that
-DXMT 0.81 expects.
+`prepare-overlay.sh` installs them as `0900`–`0903` so they cannot collide with
+the numbered CrossOver patches that already exist in the Gcenx Portfile.
+
+All four patches apply with `patch -p1 --fuzz=0` to `wine-11.23`. The modified
+`winemac.so` and `winecoreaudio.so` compile in a Wine 11.23 x86_64 build. The
+`0017` early Dock path was exercised with a clean prefix: the claim file was
+created and the Wine app process registered as a foreground application. The
+icon-template block was rendered with a synthetic input. Output-device
+switching, the visual result of the template and the full multi-process
+single-tile path still need a running-process test before a runtime can
+advertise both features. The exported table is 80 bytes and matches the
+`macdrv_functions_t` layout that DXMT 0.81 expects.
 
 If you change these files, update the checksums below and rebuild the base
 runtime; the CI patch hash includes every file under `patches/`.
@@ -73,4 +85,6 @@ HoYoverse-specific driver, not a general anti-cheat API. See
 ```
 eb782fe7a1a8e7f0f428f215f75eb9cb9b019400362fb622482ced009b3156db  base/0014-winemac-DXMT-export.diff
 9f691aaa2a33e3631c212709093526c204ce59be4965b87ab18fab8849a67746  base/0015-winemetal-new-stub.diff
+0b978096389983947f6fbb4cff44f52a0a654201c0bf032c25ddaa8250885c7b  base/0016-winecoreaudio-follow-default-output.diff
+7d8b81d0626a7ea93f6dc18571eaba9af2fca5146c760f794a945e514c31fcea  base/0017-winemac-native-app-icon.diff
 ```

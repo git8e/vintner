@@ -66,6 +66,10 @@ echo "overlay at $(cat "$OVERLAY_DIR/COMMIT")"
 
 cp "$PATCH_ROOT/base/0014-winemac-DXMT-export.diff" "$FILES_DIR/0900-winemac-DXMT-export.diff"
 cp "$PATCH_ROOT/base/0015-winemetal-new-stub.diff" "$FILES_DIR/0901-winemetal-new-stub.diff"
+cp "$PATCH_ROOT/base/0016-winecoreaudio-follow-default-output.diff" \
+  "$FILES_DIR/0902-winecoreaudio-follow-default-output.diff"
+cp "$PATCH_ROOT/base/0017-winemac-native-app-icon.diff" \
+  "$FILES_DIR/0903-winemac-native-app-icon.diff"
 
 EXTRA_NAMES=""
 if [ -n "$PATCH_EXTRAS" ]; then
@@ -112,7 +116,9 @@ for line in lines:
         else:
             out.append(line + " \\")
         out.append(indent + "0900-winemac-DXMT-export.diff \\")
-        out.append(indent + "0901-winemetal-new-stub.diff")
+        out.append(indent + "0901-winemetal-new-stub.diff \\")
+        out.append(indent + "0902-winecoreaudio-follow-default-output.diff \\")
+        out.append(indent + "0903-winemac-native-app-icon.diff")
         inserted = True
     else:
         out.append(line)
@@ -135,11 +141,11 @@ with open(path, encoding="utf-8") as fp:
     lines = fp.read().splitlines()
 
 index = next(
-    (i for i, line in enumerate(lines) if "0901-winemetal-new-stub.diff" in line),
+    (i for i, line in enumerate(lines) if "0903-winemac-native-app-icon.diff" in line),
     None,
 )
 if index is None:
-    sys.exit("0901 patch anchor not found")
+    sys.exit("0903 patch anchor not found")
 
 anchor = lines[index]
 indent = anchor[: len(anchor) - len(anchor.lstrip())]
@@ -156,4 +162,4 @@ PY
 fi
 
 echo "--- patchfiles block ---"
-grep -n -A6 "patchfiles-append" "$PORTFILE" | head -20
+grep -n -A10 "patchfiles-append" "$PORTFILE" | head -24

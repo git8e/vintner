@@ -40,6 +40,39 @@
       ]
     },
     {
+      "file": "base/0016-winecoreaudio-follow-default-output.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Retargets running shared-mode render streams when the macOS default output device changes; WHISKY_AUDIO_FOLLOW=0 disables it.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner CoreAudio default-device follower; behavior-compatible with Whisky audio-follow",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "compiles-wine-11.23-x86_64"
+      ]
+    },
+    {
+      "file": "base/0017-winemac-native-app-icon.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Applies the macOS squircle template in winemac.drv and can publish/bounce the Dock tile before the first window appears.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner winemac icon templating and early Dock publish; behavior-compatible with Whisky icon helpers",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "compiles-wine-11.23-x86_64",
+        "runtime-dock-claim-wine-11.23-x86_64"
+      ]
+    },
+    {
       "file": "anticheat/1000-ntdll-CW-HACK-18947.diff",
       "group": "anticheat",
       "program": null,

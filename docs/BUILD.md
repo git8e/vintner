@@ -43,21 +43,30 @@ optional groups are not a default requirement. Add one group only for a
 reproducible failure, and keep the result marked as an experiment; the base
 artifact is the one marked `recommended` in its manifest entry.
 
-## The two DXMT patches
+## Base patches
 
 CodeWeavers 26.3.0's Wine 11.0 tree neither exports `macdrv_functions` nor has
-`dlls/winemetal`, so both patches are **always** applied:
+`dlls/winemetal`, so both DXMT patches are **always** applied:
 
 - `patches/base/0014-winemac-DXMT-export.diff` exports the `macdrv_functions`
   table from `winemac.so` (a port of CodeWeavers hack 22435 to WineHQ 11.x).
 - `patches/base/0015-winemetal-new-stub.diff` adds a `winemetal.dll` stub that
   DXMT replaces with its PE module.
 
-`prepare-overlay.sh` installs them as `0900` and `0901` so they cannot collide
-with the numbered CrossOver patches already in the MacPorts recipe. The
-insertion anchor is
+Two further base patches provide the native macOS integration:
+
+- `patches/base/0016-winecoreaudio-follow-default-output.diff` retargets active
+  shared-mode CoreAudio render streams when the default output changes.
+- `patches/base/0017-winemac-native-app-icon.diff` templates application icons
+  in `winemac.drv` and can publish/bounce the Dock tile before the first window.
+
+`prepare-overlay.sh` installs them as `0900`–`0903` so they cannot collide with
+the numbered CrossOver patches already in the MacPorts recipe. The insertion
+anchor is
 `0001-win32u-Enable-host-Vulkan-portability-enumeration.diff`, so both
-`wine-devel` and the `wine-staging` subport inherit them.
+`wine-devel` and the `wine-staging` subport inherit them. The legacy
+`build-crossover.sh` path still applies only the DXMT pair; the native patches
+target the WineHQ 11.23 source tree.
 
 ## MacPorts route (devel / staging / stable)
 

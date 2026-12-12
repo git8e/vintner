@@ -30,7 +30,11 @@ this project and provided as-is.
 (`emulators/wine-stable/files/`), originally from CodeWeavers' CrossOver patches
 (hack 22435), and have been ported to WineHQ 11.23 (Cocoa type names, the
 `macdrv_client_surface_create()` helper and the generated `configure` file).
-Wine patches are distributed under Wine's LGPL terms.
+`patches/base/0016-*.diff` and `0017-*.diff` are independent Vintner
+implementations written for Wine. They are behavior-compatible with Whisky's
+optional audio-follow and icon-template helpers, but the runtime does not link
+or bundle those GPL-3.0 helper binaries. Wine patches are distributed under
+Wine's LGPL terms.
 
 The optional groups in `patches/` come from:
 
