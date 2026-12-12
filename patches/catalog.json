@@ -73,6 +73,22 @@
       ]
     },
     {
+      "file": "base/0018-imm32-ime-caret-position.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Positions the macOS IME candidate window at the composition caret or the built-in IME UI window instead of the screen's top-left when an application does not call ImmSetCompositionWindow.",
+      "source": {
+        "project": "WineHQ",
+        "origin": "Wine merge request !12077 (Masahito Suzuki), commits 5e93e770..946a3f3; the winex11 hunk is omitted",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "backported-from-wine-mr-12077"
+      ]
+    },
+    {
       "file": "anticheat/1000-ntdll-CW-HACK-18947.diff",
       "group": "anticheat",
       "program": null,

@@ -36,6 +36,12 @@ optional audio-follow and icon-template helpers, but the runtime does not link
 or bundle those GPL-3.0 helper binaries. Wine patches are distributed under
 Wine's LGPL terms.
 
+`patches/base/0018-*.diff` is a backport of Wine merge request
+[!12077](https://gitlab.winehq.org/wine/wine/-/merge_requests/12077)
+(Masahito Suzuki), with the `winex11` part omitted. It is Wine code under
+LGPL-2.1-or-later; the Vintner change is limited to the 11.23 patch context
+and the omission of the X11 hunk.
+
 The optional groups in `patches/` come from:
 
 `anticheat/`:

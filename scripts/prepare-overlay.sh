@@ -70,6 +70,8 @@ cp "$PATCH_ROOT/base/0016-winecoreaudio-follow-default-output.diff" \
   "$FILES_DIR/0902-winecoreaudio-follow-default-output.diff"
 cp "$PATCH_ROOT/base/0017-winemac-native-app-icon.diff" \
   "$FILES_DIR/0903-winemac-native-app-icon.diff"
+cp "$PATCH_ROOT/base/0018-imm32-ime-caret-position.diff" \
+  "$FILES_DIR/0904-imm32-ime-caret-position.diff"
 
 EXTRA_NAMES=""
 if [ -n "$PATCH_EXTRAS" ]; then
@@ -118,7 +120,8 @@ for line in lines:
         out.append(indent + "0900-winemac-DXMT-export.diff \\")
         out.append(indent + "0901-winemetal-new-stub.diff \\")
         out.append(indent + "0902-winecoreaudio-follow-default-output.diff \\")
-        out.append(indent + "0903-winemac-native-app-icon.diff")
+        out.append(indent + "0903-winemac-native-app-icon.diff \\")
+        out.append(indent + "0904-imm32-ime-caret-position.diff")
         inserted = True
     else:
         out.append(line)
@@ -141,11 +144,11 @@ with open(path, encoding="utf-8") as fp:
     lines = fp.read().splitlines()
 
 index = next(
-    (i for i, line in enumerate(lines) if "0903-winemac-native-app-icon.diff" in line),
+    (i for i, line in enumerate(lines) if "0904-imm32-ime-caret-position.diff" in line),
     None,
 )
 if index is None:
-    sys.exit("0903 patch anchor not found")
+    sys.exit("0904 patch anchor not found")
 
 anchor = lines[index]
 indent = anchor[: len(anchor) - len(anchor.lstrip())]

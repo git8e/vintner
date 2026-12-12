@@ -60,8 +60,11 @@ Two further base patches provide the native macOS integration:
   shared-mode CoreAudio render streams when the default output changes.
 - `patches/base/0017-winemac-native-app-icon.diff` templates application icons
   in `winemac.drv` and can publish/bounce the Dock tile before the first window.
+- `patches/base/0018-imm32-ime-caret-position.diff` backports Wine merge
+  request !12077 so the macOS IME candidate window follows the composition
+  caret or IME UI window instead of staying at the screen's top-left.
 
-`prepare-overlay.sh` installs them as `0900`–`0903` so they cannot collide with
+`prepare-overlay.sh` installs them as `0900`–`0904` so they cannot collide with
 the numbered CrossOver patches already in the MacPorts recipe. The insertion
 anchor is
 `0001-win32u-Enable-host-Vulkan-portability-enumeration.diff`, so both

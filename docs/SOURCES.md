@@ -57,6 +57,13 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
 - `0017-winemac-native-app-icon.diff` — Vintner implementation of the macOS
   icon treatment and early Dock publish inside `winemac.drv`; no helper dylib
   is linked or bundled.
+- `0018-imm32-ime-caret-position.diff` — backport of Wine merge request
+  [!12077](https://gitlab.winehq.org/wine/wine/-/merge_requests/12077)
+  (Masahito Suzuki). The `winex11` hunk is omitted; the `imm32` series is
+  unchanged apart from the 11.23 context. It gives `winemac` the composition
+  caret, the `IMR_QUERYCHARPOSITION` answer, or the built-in IME UI window
+  rectangle so the macOS candidate window does not fall back to the screen's
+  top-left.
 
 ### Anti-cheat layer
 

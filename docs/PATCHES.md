@@ -3,13 +3,14 @@
 Vintner applies patches in three layers:
 
 1. the upstream Gcenx MacPorts recipe and its own patches;
-2. the four required base patches: `0900`/`0901` for DXMT, `0902` for native
-   audio-follow, and `0903` for native Dock icons and startup feedback;
+2. the five required base patches: `0900`/`0901` for DXMT, `0902` for native
+   audio-follow, `0903` for native Dock icons and startup feedback, and `0904`
+   for macOS IME candidate-window placement;
 3. optional patch groups selected at build time.
 
 The base build (empty `PATCH_EXTRAS`) contains layers 1 and 2 only. It does not
 contain anti-cheat, msync or program-specific code. It is not an unmodified
-upstream build: the Gcenx recipe and the four base patches remain, because the
+upstream build: the Gcenx recipe and the five base patches remain, because the
 runtime cannot be built or provide its native macOS integration without them.
 The optional groups exist
 only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
@@ -104,8 +105,9 @@ target the WineHQ 11.23 source tree.
 | `0015-winemetal-new-stub.diff` | `riverfog7/macports-wine`; `configure` regenerated for WineHQ 11.23 | Add the `winemetal.dll` stub module that DXMT's PE module replaces |
 | `0016-winecoreaudio-follow-default-output.diff` | Vintner; behavior-compatible with Whisky's opt-in audio-follow helper | Add a CoreAudio property listener that retargets active shared-mode render streams when the macOS default output changes |
 | `0017-winemac-native-app-icon.diff` | Vintner; behavior-compatible with Whisky's icon-template and launch helpers | Render Wine application icons as macOS squircles in the original `winemac.drv` icon path, and optionally publish/bounce the Dock tile before the first window |
+| `0018-imm32-ime-caret-position.diff` | Wine merge request [!12077](https://gitlab.winehq.org/wine/wine/-/merge_requests/12077) (Masahito Suzuki), backported to WineHQ 11.23; the `winex11` hunk is omitted | Tell `winemac` where the composition caret or IME UI window is, query `IMR_QUERYCHARPOSITION`, and fall back to the caret, so the macOS candidate window follows the text field instead of appearing at the screen's top-left |
 
-`0014`–`0017` are installed as `0900`–`0903` so they cannot collide with the
+`0014`–`0018` are installed as `0900`–`0904` so they cannot collide with the
 numbered CrossOver patches already in the Gcenx Portfile. The `0014` port keeps
 the DXMT ABI sizes but uses Wine 11.23's `WineWindow`, `WineContentView`,
 `MTLDevice_id`, `WineMetalView` and `CAMetalLayer` types and a Wine 11.23
@@ -122,6 +124,16 @@ per-bottle setting, and older runtimes keep the injected AudioToolbox shim.
 into a regular application and requests attention as soon as the icon is
 available; `WHISKY_DOCK_CLAIM` optionally names a file used with `O_EXCL` so
 only one process in a multi-process launch publishes the tile.
+
+`0018` is a backport of Wine merge request !12077. Wine's `winemac` driver
+uses `ime_composition_rect` for `firstRectForCharacterRange:`, but that
+rectangle stays `(0,0)` when an application never calls
+`ImmSetCompositionWindow`. Some games position their IME with
+`IMR_QUERYCHARPOSITION`, a Win32 caret, or the built-in IME UI window instead.
+The backport reports all three to the driver, so the macOS candidate window
+is anchored to the text field rather than the screen's top-left. It applies
+only to the builtin `imm32` IME and does not affect applications that use
+their own IME UI.
 
 ## `anticheat` group
 

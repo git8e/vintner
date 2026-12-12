@@ -49,10 +49,12 @@ icons. Launchers that want early Dock feedback set `WHISKY_DOCK_BOUNCE=1` and
 optionally `WHISKY_DOCK_CLAIM=<unique-file>`; they can then stop launching a
 separate beacon app.
 
-`prepare-overlay.sh` installs them as `0900`–`0903` so they cannot collide with
+`prepare-overlay.sh` installs them as `0900`–`0904` so they cannot collide with
 the numbered CrossOver patches that already exist in the Gcenx Portfile.
+`0904` is the `imm32` backport of Wine MR !12077 that keeps the macOS IME
+candidate window at the composition caret instead of the screen's top-left.
 
-All four patches apply with `patch -p1 --fuzz=0` to `wine-11.23`. The modified
+All five patches apply with `patch -p1 --fuzz=0` to `wine-11.23`. The modified
 `winemac.so` and `winecoreaudio.so` compile in a Wine 11.23 x86_64 build. The
 `0017` early Dock path was exercised with a clean prefix: the claim file was
 created and the Wine app process registered as a foreground application. The
