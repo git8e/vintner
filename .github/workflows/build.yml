@@ -249,6 +249,7 @@ jobs:
       - name: Restore ccache
         id: ccache-cache
         if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover'
+        continue-on-error: true
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/ccache
@@ -427,6 +428,7 @@ jobs:
 
       - name: Save ccache
         if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover' && steps.ccache-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/ccache

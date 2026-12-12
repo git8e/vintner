@@ -46,9 +46,11 @@ The base build is Wine plus the Gcenx recipe and the four base patches (DXMT
 exports, native audio-follow, and native Dock icon/startup handling). It
 contains no anti-cheat, msync or game-specific patches, but it is not an
 unmodified upstream build: the recipe and those base patches are required for
-the runtime. The published `r2` runtime predates the native audio/icon patches;
-it keeps the launcher's fallback dylib and beacon until a new revision is
-built and tested. The `extras` input adds optional groups:
+the runtime. The published `r3` runtime includes the native audio-follow and
+Dock icon/startup handling; `r2` remains published as a fallback without those
+patches. Full output-device switching and visual Dock behavior still need
+manual verification in a launcher before becoming the default. The `extras`
+input adds optional groups:
 
 - `anticheat`: the general KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
   `wpprecorder.sys`), the `RtlWalkFrameChain` guard and the Rosetta
@@ -100,7 +102,7 @@ wine-<wine>-crossover-<crossover>[-dxmt-<dxmt>][-r<revision>]
 
 e.g. wine-11.23-devel-dxmt-0.81
      wine-11.23-devel-anticheat-game-dxmt-0.81
-     wine-11.23-devel-dxmt-0.81-r2
+     wine-11.23-devel-dxmt-0.81-r3
 ```
 
 `-r<revision>` is appended when `runtime_revision` is above 1, so an unchanged
@@ -147,6 +149,8 @@ fields:
   "renderBackend": "dxmt",
   "bundledDXMT": true,
   "patchProfile": "base",
+  "nativeAudioFollow": true,
+  "nativeDockIcon": true,
   "archive": { "winePathInArchive": "wine" },
   "recommended": true
 }
@@ -157,6 +161,8 @@ inside the archive instead of injecting its own. The base entry is marked
 `recommended: true`; group builds keep the same shape but are `recommended:
 false`. `patchProfile` is the comma-separated group list, `track` is for example
 `vintner-devel-anticheat`, and the groups appear in the tag.
+`nativeAudioFollow` / `nativeDockIcon` tell the launcher to skip its audio
+dylib and launch beacon; older runtimes omit them or set them to `false`.
 
 GitHub redirects `github.com/.../releases/download/...` to
 `release-assets.githubusercontent.com`. A client that validates only the

@@ -31,7 +31,7 @@ if [ "$CCACHE_ENABLED" = "1" ]; then
     sudo sed -i '' \
       -e '/^[[:space:]]*ccache_dir[[:space:]]/d' \
       -e '/^[[:space:]]*ccache_size[[:space:]]/d' "$conf"
-    printf 'ccache_dir %s\nccache_size 4G\n' "$CCACHE_DIR" | sudo tee -a "$conf" >/dev/null
+    printf '\nccache_dir %s\nccache_size 4G\n' "$CCACHE_DIR" | sudo tee -a "$conf" >/dev/null
   else
     echo "warning: $conf not writable; ccache_dir may fall back to the MacPorts default" >&2
   fi
