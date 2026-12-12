@@ -146,8 +146,10 @@ Limits:
 - **DXMT**: `dxmt=auto` follows the latest stable release; pin a version to
   freeze it.
 - **Patches**: replace the files in `patches/` or add one to a group.
-  The patch hash changes, so the caches invalidate automatically. Remember that
-  `PATCH_EXTRAS` is part of the cache keys and the release tag, so the base and
-  group builds never overwrite each other.
+  The patch hash changes, so the packaged-tree and stage caches invalidate
+  automatically. The ccache layer deliberately ignores the patch hash, so
+  unchanged translation units are reused and only touched modules recompile.
+  Remember that `PATCH_EXTRAS` is part of the cache keys and the release tag,
+  so the base and group builds never overwrite each other.
 - **Packaging logic**: after changing `package.sh`, bump `PACKAGE_VERSION` in the
   workflow, otherwise layer 1 keeps serving the old artifact.

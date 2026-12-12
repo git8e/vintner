@@ -1,8 +1,9 @@
 # Cache design
 
 A full cold build (dependencies plus Wine) takes 90-150 minutes on a 4-core
-Intel runner. Vintner splits the work into four layers; a hit at any layer
-skips everything below it.
+Intel runner. Vintner splits the work into five layers; a hit at any layer
+skips everything below it. The compiler cache is the only layer that survives
+a patch-only change.
 
 ## Layer 0: the release already exists
 
@@ -54,6 +55,41 @@ prefix (layer 3) is shared: the dependencies do not depend on the selection.
 When it helps: only packaging or signing changed, or the previous run failed
 after the build succeeded.
 
+## Layer 2.5: compiler cache
+
+- Path: `$RUNNER_TEMP/ccache`
+- Key: `wine-ccache-<os>-<macOS major>-<wine>-v1`
+- On hit: unchanged translation units are reused even when the patch hash
+  changed.
+
+This is the layer that makes patch iteration fast. Layers 1 and 2 include the
+full patch hash, so a one-line patch change invalidates both. Ccache instead
+hashes the preprocessed source and compiler command for each object, so only
+the modules touched by the new patch recompile. The key deliberately excludes
+the patch hash and Portfile hash; compiler flags and source contents are the
+real inputs, and a changed flag simply misses that object.
+
+The Wine Portfile opts into MacPorts' built-in `configure.ccache` support when
+`VINTNER_CCACHE=1` is passed to `port`. `scripts/build-macports.sh` writes
+`ccache_dir` and `ccache_size 4G` to `macports.conf`, and MacPorts prefixes the
+host `CC`/`CXX`/`OBJC` compilers with `ccache`. This covers the Unix-side Wine
+modules (including `winemac.drv` and `winecoreaudio.drv`); the llvm-mingw PE
+compiler is not wrapped.
+
+The cache is compressed and capped at 4 GB. It is uploaded only when the cache
+key was not already present, so the first full build after a cache miss seeds
+it; later patch-only builds reuse the base objects and recompile just the
+changed files. A failed build never replaces a known-good cache.
+
+When it helps: a second build after changing only `patches/`. The first build
+after a cache miss still compiles everything, which is unavoidable.
+
+## Packaging
+
+The runtime archive is created with `xz -T0` when `xz` is available, using the
+runner's cores instead of libarchive's single-threaded `-J`. The output is a
+normal `.tar.xz`; this only changes packing time, not the installed tree.
+
 ## Layer 3: MacPorts prefix cache
 
 - Path: `/opt/local`
@@ -90,6 +126,7 @@ downloaded twice.
 | `/opt/local` | 0.8-1.2 GB |
 | `stage` | 300-450 MB |
 | `out` | 350-500 MB |
+| `ccache` | up to 4 GB (compressed on save) |
 
 GitHub allows 10 GB per repository, so there is headroom. Entries not accessed
 for 7 days are evicted, which is another reason the workflow runs weekly.

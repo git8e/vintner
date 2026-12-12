@@ -3,10 +3,11 @@ name: Vintner build
 # Produces ready-to-use x86_64 macOS Wine runtimes from upstream WineHQ
 # sources, with the DXMT patches and a DXMT release baked in.
 #
-# Caching has four layers (see docs/CACHING.md):
+# Caching has five layers (see docs/CACHING.md):
 #   0. release already published  -> whole job is skipped
 #   1. packaged tree cache hit    -> no compile, no MacPorts, ~2 min
 #   2. wine stage cache hit       -> no compile, only package + verify
+#   2.5 ccache hit                -> only touched modules recompile
 #   3. MacPorts prefix cache hit  -> compile Wine only, not its dependencies
 
 on:
@@ -69,7 +70,7 @@ permissions:
   contents: write
 
 env:
-  PACKAGE_VERSION: '4'
+  PACKAGE_VERSION: '5'
   STAGE_VERSION: '2'
   MACPORTS_VERSION: '2.12.7'
   OVERLAY_REPO: 'https://github.com/Gcenx/macports-wine.git'
@@ -241,6 +242,18 @@ jobs:
           path: ${{ runner.temp }}/stage
           key: wine-stage-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ steps.patchhash.outputs.sha }}-stage${{ env.STAGE_VERSION }}
 
+      # Compiler cache. Unlike layers 1 and 2 this key deliberately excludes
+      # the patch hash: ccache hashes each source file and compiler command, so
+      # unchanged objects survive a patch-only iteration while changed sources
+      # still rebuild.
+      - name: Restore ccache
+        id: ccache-cache
+        if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: wine-ccache-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-v1
+
       - name: Prepare overlay
         id: overlay
         if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
@@ -285,6 +298,9 @@ jobs:
       # Layer 3: dependencies are cached, so normally only Wine compiles here.
       - name: Build Wine
         if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        env:
+          VINTNER_CCACHE: '1'
+          VINTNER_CCACHE_DIR: ${{ runner.temp }}/ccache
         run: |
           set -euo pipefail
           if [ "$FLAVOR" = "crossover" ]; then
@@ -296,6 +312,13 @@ jobs:
               stable)  PORT=wine-stable ;;
             esac
             bash scripts/build-macports.sh "$PORT" "$RUNNER_TEMP/stage"
+          fi
+
+      - name: Show ccache stats
+        if: always() && steps.out-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover'
+        run: |
+          if [ -x /opt/local/bin/ccache ] && [ -d "$RUNNER_TEMP/ccache" ]; then
+            CCACHE_DIR="$RUNNER_TEMP/ccache" /opt/local/bin/ccache -s || true
           fi
 
       - name: Package runtime
@@ -401,6 +424,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/stage
           key: ${{ steps.stage-cache.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover' && steps.ccache-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
       # Keep the MacPorts cache small and consistent: wine and the GStreamer
       # framework live outside /opt/local (the framework is copied into the

@@ -11,6 +11,31 @@ PORT="${1:?usage: build-macports.sh <port-name> <stage-dir>}"
 STAGE="${2:?usage: build-macports.sh <port-name> <stage-dir>}"
 PORT_BIN="${PORT_BIN:-/opt/local/bin/port}"
 GSTREAMER="${GSTREAMER:-true}"
+CCACHE_ENABLED="${VINTNER_CCACHE:-0}"
+CCACHE_DIR="${VINTNER_CCACHE_DIR:-${TMPDIR:-/tmp}/vintner-ccache}"
+# MacPorts' own ccache support prefixes CC/CXX/OBJC with "ccache"; make sure
+# the binary is on PATH. The Portfile opts in only when VINTNER_CCACHE=1.
+SUDO=(sudo env PATH="/opt/local/bin:/opt/local/sbin:$PATH")
+
+if [ "$CCACHE_ENABLED" = "1" ]; then
+  echo "== compiler cache: $CCACHE_DIR"
+  mkdir -p "$CCACHE_DIR"
+  # A restored cache is owned by the runner, but MacPorts drops privileges to
+  # macportsuser for the build. Allow that user to update the restored files.
+  sudo chmod -R a+rwX "$CCACHE_DIR" || true
+  SUDO+=(VINTNER_CCACHE=1)
+  conf=/opt/local/etc/macports/macports.conf
+  if [ -w "$conf" ] || sudo test -w "$conf"; then
+    # macports.conf is read when the port process starts, before the
+    # Portfile's configure.ccache setting creates and initializes the cache.
+    sudo sed -i '' \
+      -e '/^[[:space:]]*ccache_dir[[:space:]]/d' \
+      -e '/^[[:space:]]*ccache_size[[:space:]]/d' "$conf"
+    printf 'ccache_dir %s\nccache_size 4G\n' "$CCACHE_DIR" | sudo tee -a "$conf" >/dev/null
+  else
+    echo "warning: $conf not writable; ccache_dir may fall back to the MacPorts default" >&2
+  fi
+fi
 
 dump_build_log() {
   local log
@@ -24,7 +49,7 @@ dump_build_log() {
 }
 
 install_port() {
-  if ! sudo "$PORT_BIN" install "$@"; then
+  if ! "${SUDO[@]}" "$PORT_BIN" install "$@"; then
     dump_build_log
     return 1
   fi
@@ -98,3 +123,12 @@ fi
 
 test -x "$STAGE/bin/wine" || { echo "staging failed: bin/wine missing" >&2; exit 1; }
 test -d "$STAGE/lib/wine" || { echo "staging failed: lib/wine missing" >&2; exit 1; }
+
+if [ "$CCACHE_ENABLED" = "1" ]; then
+  # The cache action runs as the runner user; make the build-owned files
+  # readable without leaving the restored tree writable by everyone.
+  sudo chmod -R a+rX,go-w "$CCACHE_DIR" || true
+  if [ -x /opt/local/bin/ccache ]; then
+    CCACHE_DIR="$CCACHE_DIR" /opt/local/bin/ccache -s || true
+  fi
+fi

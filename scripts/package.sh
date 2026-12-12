@@ -384,7 +384,14 @@ if [ -z "${TAG:-}" ]; then
 fi
 
 echo "== packing $TAG.tar.xz"
-( cd "$OUT" && COPYFILE_DISABLE=1 tar --no-xattrs -cJf "$TAG.tar.xz" wine )
+if command -v xz >/dev/null 2>&1; then
+  # libarchive's -J is single-threaded. xz -T0 uses the runner's cores for the
+  # 500 MB+ runtime archive; the result is ordinary .tar.xz and remains
+  # compatible with every consumer.
+  ( cd "$OUT" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - wine | xz -T0 -6 -c > "$TAG.tar.xz" )
+else
+  ( cd "$OUT" && COPYFILE_DISABLE=1 tar --no-xattrs -cJf "$TAG.tar.xz" wine )
+fi
 ( cd "$OUT" && shasum -a 256 "$TAG.tar.xz" > "$TAG.tar.xz.sha256" )
 
 # Ready-to-paste entry for a launcher's wine-runtimes.json manifest.
