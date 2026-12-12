@@ -161,21 +161,44 @@ with open(path, "w", encoding="utf-8") as fp:
 PY
 fi
 
-# Optional host compiler cache. Keep it as a MacPorts variant so dependency
+# Optional compiler cache. Keep it as a MacPorts variant so dependency
 # resolution sees it in the index; a Portfile conditional on an environment
 # variable is not reliable here because portindex and the install phase do not
 # necessarily evaluate the Portfile with the same environment.
+#
+# MacPorts' configure.ccache covers the host CC/CXX/OBJC. Wine's PE side is
+# built by winegcc with the llvm-mingw clang from --with-mingw, so wrap that
+# compiler too. The wrapper's name must end in "clang": Wine's configure only
+# treats --with-mingw as a clang-compatible compiler in that case.
 if ! grep -q "variant ccache" "$PORTFILE"; then
-  cat >> "$PORTFILE" <<'EOF'
+  mkdir -p "$FILES_DIR/ccache-bin"
+  cat > "$FILES_DIR/ccache-bin/clang" <<'EOF'
+#!/bin/sh
+exec /opt/local/bin/ccache /opt/local/libexec/llvm-mingw/bin/clang "$@"
+EOF
+  chmod +x "$FILES_DIR/ccache-bin/clang"
+
+  # The wrapper is rewritten for each build, so its mtime changes. Hash its
+  # contents instead; otherwise every PE object would miss the cache.
+  ccache_env=""
+  if [ -n "${VINTNER_CCACHE_DIR:-}" ]; then
+    ccache_env="    configure.env-append    CCACHE_DIR=${VINTNER_CCACHE_DIR}
+    build.env-append        CCACHE_DIR=${VINTNER_CCACHE_DIR}
+"
+  fi
+  cat >> "$PORTFILE" <<EOF
 
 # Vintner CI/development opt-in. scripts/build-macports.sh selects this
 # variant only when VINTNER_CCACHE=1; a normal MacPorts install is unaffected.
-variant ccache description "Use ccache for host compilation" {
+variant ccache description "Use ccache for host and PE compilation" {
     depends_build-append    port:ccache
     configure.ccache        yes
+    configure.args-append   --with-mingw=\${filespath}/ccache-bin/clang
     configure.env-append    CCACHE_COMPRESS=1
+    configure.env-append    CCACHE_COMPILERCHECK=content
     build.env-append        CCACHE_COMPRESS=1
-}
+    build.env-append        CCACHE_COMPILERCHECK=content
+${ccache_env}}
 EOF
 fi
 

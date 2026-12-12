@@ -120,7 +120,7 @@ cache shortens the remaining compile:
 | 0 | the release already exists | the whole job is skipped |
 | 1 | packaged `out/` (including the tarball) | no compile, no MacPorts, about 2 minutes |
 | 2 | installed Wine tree `stage/` | no compile, only package and verify |
-| 2.5 | host compiler cache (`$RUNNER_TEMP/ccache`) | reuse unchanged host objects; touched modules still compile |
+| 2.5 | host and PE compiler cache (`$RUNNER_TEMP/ccache`) | reuse unchanged objects; touched modules still compile |
 | 3 | `/opt/local` (MacPorts dependencies) | compile Wine only |
 
 Keys, invalidation rules and runner permissions are described in

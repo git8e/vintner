@@ -59,7 +59,7 @@ after the build succeeded.
 ## Layer 2.5: compiler cache
 
 - Path: `$RUNNER_TEMP/ccache`
-- Key: `wine-ccache-<os>-<macOS major>-<wine>-v2`
+- Key: `wine-ccache-<os>-<macOS major>-<wine>-v3`
 - On hit: unchanged translation units are reused even when the patch hash
   changed.
 
@@ -76,9 +76,10 @@ variant only when `VINTNER_CCACHE=1`. A variant is used instead of an
 environment conditional because `portindex` and `port install` can evaluate a
 Portfile with different environments; the variant is visible to both. The same
 script writes `ccache_dir` and `ccache_size 4G` to `macports.conf`, and MacPorts
-prefixes the host `CC`/`CXX`/`OBJC` compilers with `ccache`. This covers the
-Unix-side Wine modules (including `winemac.drv` and `winecoreaudio.drv`); the
-llvm-mingw PE compiler is not wrapped.
+prefixes the host `CC`/`CXX`/`OBJC` compilers with `ccache`. The variant also
+puts a `clang` wrapper in the Portfile's `files` directory and passes it as
+`--with-mingw`, so the llvm-mingw PE compiler is cached too. `ccache` hashes
+the wrapper by content because its mtime changes on every checkout.
 
 The cache is compressed and capped at 4 GB. It is uploaded only when the cache
 key was not already present, so the first full build after a cache miss seeds

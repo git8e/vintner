@@ -253,11 +253,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/ccache
-          key: wine-ccache-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-v2
+          key: wine-ccache-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-v3
 
       - name: Prepare overlay
         id: overlay
         if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        env:
+          VINTNER_CCACHE: '1'
+          VINTNER_CCACHE_DIR: ${{ runner.temp }}/ccache
         run: |
           set -euo pipefail
           if [ "$FLAVOR" = "crossover" ]; then
