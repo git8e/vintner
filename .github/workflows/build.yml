@@ -362,6 +362,7 @@ jobs:
             echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
             if [ "${FLAVOR:-devel}" != "crossover" ]; then
               echo "- Native audio-follow and Dock icon/startup-bounce patches: \`0016-winecoreaudio-follow-default-output\`, \`0017-winemac-native-app-icon\`"
+              echo "- macOS IME candidate placement: \`0018-imm32-ime-caret-position\` (Wine MR !12077 backport)"
             fi
             if [ "${GSTREAMER:-false}" = "true" ]; then
               echo "- Bundled GStreamer 1.28.x framework, plugins and scanner"

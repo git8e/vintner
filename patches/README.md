@@ -89,4 +89,5 @@ eb782fe7a1a8e7f0f428f215f75eb9cb9b019400362fb622482ced009b3156db  base/0014-wine
 9f691aaa2a33e3631c212709093526c204ce59be4965b87ab18fab8849a67746  base/0015-winemetal-new-stub.diff
 0b978096389983947f6fbb4cff44f52a0a654201c0bf032c25ddaa8250885c7b  base/0016-winecoreaudio-follow-default-output.diff
 7d8b81d0626a7ea93f6dc18571eaba9af2fca5146c760f794a945e514c31fcea  base/0017-winemac-native-app-icon.diff
+0f7a733f126892f139b2aed5eea327c07f6ac7961a6c63394c87e38a74561fce  base/0018-imm32-ime-caret-position.diff
 ```
