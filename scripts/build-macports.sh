@@ -5,6 +5,7 @@
 # Usage: build-macports.sh <port-name> <stage-dir>
 # Env:   GSTREAMER=true|false (default true)
 #        GSTREAMER_FRAMEWORK (default: MacPorts prefix or system /Library)
+#        VINTNER_CCACHE=1 (select the +ccache variant; default off)
 set -euo pipefail
 
 PORT="${1:?usage: build-macports.sh <port-name> <stage-dir>}"
@@ -14,7 +15,8 @@ GSTREAMER="${GSTREAMER:-true}"
 CCACHE_ENABLED="${VINTNER_CCACHE:-0}"
 CCACHE_DIR="${VINTNER_CCACHE_DIR:-${TMPDIR:-/tmp}/vintner-ccache}"
 # MacPorts' own ccache support prefixes CC/CXX/OBJC with "ccache"; make sure
-# the binary is on PATH. The Portfile opts in only when VINTNER_CCACHE=1.
+# the binary is on PATH. prepare-overlay.sh adds the +ccache variant, and this
+# script selects it only when VINTNER_CCACHE=1.
 SUDO=(sudo env PATH="/opt/local/bin:/opt/local/sbin:$PATH")
 
 if [ "$CCACHE_ENABLED" = "1" ]; then
