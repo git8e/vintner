@@ -47,6 +47,8 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
   120-byte DXMT window snapshot are preserved, but the implementation uses
   `WineWindow`, `WineContentView`, `MTLDevice_id`, `WineMetalView`,
   `CAMetalLayer` and a Wine 11.23 `macdrv_client_surface_create()` helper.
+  The client surface is refreshed from `macdrv_WindowPosChanged()` so DXMT
+  follows in-game resolution changes instead of keeping the initial view size.
 - `0015-winemetal-new-stub.diff` — from `riverfog7`, with the `configure` hunk
   regenerated for Wine 11.23.
 - `0016-winecoreaudio-follow-default-output.diff` — Vintner implementation of

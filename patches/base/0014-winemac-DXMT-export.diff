@@ -2,7 +2,8 @@
 # 120-byte dxmt_macdrv_win_data snapshot stay compatible with DXMT, while
 # the implementation uses Wine 11.23's WineWindow/WineContentView/
 # MTLDevice_id types and client_surface_create() instead of the older
-# CrossOver helper API.
+# CrossOver helper API.  The client surface is refreshed from
+# macdrv_WindowPosChanged() so DXMT's view follows resolution changes.
 diff --git a/dlls/winemac.drv/macdrv.h b/dlls/winemac.drv/macdrv.h
 index 1854d1c..e69508d 100644
 --- a/dlls/winemac.drv/macdrv.h
@@ -225,3 +226,36 @@ index 1aeeea8..37f764e 100644
      CFDictionaryRemoveValue(win_datas, hwnd);
      release_win_data(data);
      free(data);
+
+diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1676,6 +1676,7 @@
+     struct macdrv_win_data *data;
+     unsigned int new_style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
+     struct window_rects old_rects;
++    struct macdrv_client_surface *dxmt_surface = NULL;
+ 
+     if (!(data = get_win_data(hwnd))) return;
+ 
+@@ -1683,6 +1684,11 @@
+ 
+     old_rects = data->rects;
+     data->rects = *new_rects;
++
++    /* The DXMT-created client surface is not registered with win32u, so it
++     * would otherwise keep its initial size when the game changes resolution. */
++    if (data->dxmt_client_surface && !EqualRect(&old_rects.client, &data->rects.client))
++        dxmt_surface = data->dxmt_client_surface;
+ 
+     TRACE("win %p/%p new_rects %s style %08x flags %08x surface %p\n", hwnd, data->cocoa_window,
+           debugstr_window_rects(new_rects), new_style, swp_flags, surface);
+@@ -1729,6 +1735,8 @@
+ 
+ done:
+     release_win_data(data);
++    if (dxmt_surface)
++        client_surface_present(&dxmt_surface->client);
+ }
+ 
+ 

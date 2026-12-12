@@ -49,7 +49,8 @@ CodeWeavers 26.3.0's Wine 11.0 tree neither exports `macdrv_functions` nor has
 `dlls/winemetal`, so both DXMT patches are **always** applied:
 
 - `patches/base/0014-winemac-DXMT-export.diff` exports the `macdrv_functions`
-  table from `winemac.so` (a port of CodeWeavers hack 22435 to WineHQ 11.x).
+  table from `winemac.so` and keeps the DXMT client surface in sync with window
+  resizes (a port of CodeWeavers hack 22435 to WineHQ 11.x).
 - `patches/base/0015-winemetal-new-stub.diff` adds a `winemetal.dll` stub that
   DXMT replaces with its PE module.
 

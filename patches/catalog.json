@@ -12,7 +12,7 @@
       "file": "base/0014-winemac-DXMT-export.diff",
       "group": "base",
       "program": null,
-      "scope": "Exports the 80-byte macdrv_functions table from winemac.so for DXMT.",
+      "scope": "Exports the 80-byte macdrv_functions table from winemac.so for DXMT and keeps the DXMT client surface sized to the window.",
       "source": {
         "project": "riverfog7/macports-wine",
         "origin": "CodeWeavers CrossOver hack 22435",
