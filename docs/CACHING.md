@@ -1,9 +1,10 @@
 # Cache design
 
 A full cold build (dependencies plus Wine) takes 90-150 minutes on a 4-core
-Intel runner. Vintner splits the work into five layers; a hit at any layer
-skips everything below it. The compiler cache is the only layer that survives
-a patch-only change.
+Intel runner. Vintner caches five layers. Release/packaged/stage hits skip whole
+phases, the compiler cache shortens the remaining compile, and the MacPorts
+prefix cache avoids rebuilding dependencies. The compiler cache is the only
+layer that survives a patch-only change.
 
 ## Layer 0: the release already exists
 
@@ -58,7 +59,7 @@ after the build succeeded.
 ## Layer 2.5: compiler cache
 
 - Path: `$RUNNER_TEMP/ccache`
-- Key: `wine-ccache-<os>-<macOS major>-<wine>-v1`
+- Key: `wine-ccache-<os>-<macOS major>-<wine>-v2`
 - On hit: unchanged translation units are reused even when the patch hash
   changed.
 
@@ -69,12 +70,15 @@ the modules touched by the new patch recompile. The key deliberately excludes
 the patch hash and Portfile hash; compiler flags and source contents are the
 real inputs, and a changed flag simply misses that object.
 
-The Wine Portfile opts into MacPorts' built-in `configure.ccache` support when
-`VINTNER_CCACHE=1` is passed to `port`. `scripts/build-macports.sh` writes
-`ccache_dir` and `ccache_size 4G` to `macports.conf`, and MacPorts prefixes the
-host `CC`/`CXX`/`OBJC` compilers with `ccache`. This covers the Unix-side Wine
-modules (including `winemac.drv` and `winecoreaudio.drv`); the llvm-mingw PE
-compiler is not wrapped.
+`scripts/prepare-overlay.sh` adds a `+ccache` variant that selects MacPorts'
+built-in `configure.ccache` support, and `scripts/build-macports.sh` passes the
+variant only when `VINTNER_CCACHE=1`. A variant is used instead of an
+environment conditional because `portindex` and `port install` can evaluate a
+Portfile with different environments; the variant is visible to both. The same
+script writes `ccache_dir` and `ccache_size 4G` to `macports.conf`, and MacPorts
+prefixes the host `CC`/`CXX`/`OBJC` compilers with `ccache`. This covers the
+Unix-side Wine modules (including `winemac.drv` and `winecoreaudio.drv`); the
+llvm-mingw PE compiler is not wrapped.
 
 The cache is compressed and capped at 4 GB. It is uploaded only when the cache
 key was not already present, so the first full build after a cache miss seeds

@@ -23,7 +23,6 @@ if [ "$CCACHE_ENABLED" = "1" ]; then
   # A restored cache is owned by the runner, but MacPorts drops privileges to
   # macportsuser for the build. Allow that user to update the restored files.
   sudo chmod -R a+rwX "$CCACHE_DIR" || true
-  SUDO+=(VINTNER_CCACHE=1)
   conf=/opt/local/etc/macports/macports.conf
   if [ -w "$conf" ] || sudo test -w "$conf"; then
     # macports.conf is read when the port process starts, before the
@@ -55,14 +54,20 @@ install_port() {
   fi
 }
 
+VARIANTS=()
 if [ "$GSTREAMER" = "true" ]; then
-  echo "== installing $PORT +gstreamer"
-  # wine-stable / wine-staging / wine-devel conflict with each other.
-  sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
-  install_port "$PORT" +gstreamer
+  VARIANTS+=(+gstreamer)
+fi
+if [ "$CCACHE_ENABLED" = "1" ]; then
+  VARIANTS+=(+ccache)
+fi
+
+echo "== installing $PORT${VARIANTS[*]:+ ${VARIANTS[*]}}"
+# wine-stable / wine-staging / wine-devel conflict with each other.
+sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
+if [ ${#VARIANTS[@]} -gt 0 ]; then
+  install_port "$PORT" "${VARIANTS[@]}"
 else
-  echo "== installing $PORT"
-  sudo "$PORT_BIN" -q uninstall wine-stable wine-staging wine-devel 2>/dev/null || true
   install_port "$PORT"
 fi
 

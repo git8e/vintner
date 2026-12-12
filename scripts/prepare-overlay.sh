@@ -161,5 +161,25 @@ with open(path, "w", encoding="utf-8") as fp:
 PY
 fi
 
+# Optional host compiler cache. Keep it as a MacPorts variant so dependency
+# resolution sees it in the index; a Portfile conditional on an environment
+# variable is not reliable here because portindex and the install phase do not
+# necessarily evaluate the Portfile with the same environment.
+if ! grep -q "variant ccache" "$PORTFILE"; then
+  cat >> "$PORTFILE" <<'EOF'
+
+# Vintner CI/development opt-in. scripts/build-macports.sh selects this
+# variant only when VINTNER_CCACHE=1; a normal MacPorts install is unaffected.
+variant ccache description "Use ccache for host compilation" {
+    depends_build-append    port:ccache
+    configure.ccache        yes
+    configure.env-append    CCACHE_COMPRESS=1
+    build.env-append        CCACHE_COMPRESS=1
+}
+EOF
+fi
+
 echo "--- patchfiles block ---"
 grep -n -A10 "patchfiles-append" "$PORTFILE" | head -24
+echo "--- ccache variant ---"
+grep -n -A8 "variant ccache" "$PORTFILE"

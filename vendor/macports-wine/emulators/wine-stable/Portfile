@@ -121,15 +121,8 @@ configure.args-append \
     --disable-winebth_sys \
     --disable-winemenubuilder
 
-# Optional compiler cache for Vintner CI/development builds. Keep this opt-in
-# so a normal MacPorts install is unaffected. scripts/build-macports.sh writes
-# ccache_dir/ccache_size to macports.conf; MacPorts wraps the host compilers.
-if {[info exists env(VINTNER_CCACHE)] && $env(VINTNER_CCACHE) eq "1"} {
-    depends_build-append    port:ccache
-    configure.ccache        yes
-    configure.env-append    CCACHE_COMPRESS=1
-    build.env-append        CCACHE_COMPRESS=1
-}
+# Compiler caching is injected as a +ccache variant by
+# scripts/prepare-overlay.sh so MacPorts dependency resolution sees it.
 
 # We need to tell the linker to add MacPorts to the rpath stack.
 configure.ldflags-append    -Wl,-rpath,${compiler.library_path}

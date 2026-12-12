@@ -111,14 +111,16 @@ overwriting the previous release tag.
 
 ## Caching
 
-A full cold build (dependencies plus Wine) takes 90-150 minutes. Vintner splits
-the work into four layers, and any hit skips everything below it:
+A full cold build (dependencies plus Wine) takes 90-150 minutes. Vintner caches
+five things; a release/out/stage hit skips whole phases, while the compiler
+cache shortens the remaining compile:
 
 | Layer | Cached object | On hit |
 | --- | --- | --- |
 | 0 | the release already exists | the whole job is skipped |
 | 1 | packaged `out/` (including the tarball) | no compile, no MacPorts, about 2 minutes |
 | 2 | installed Wine tree `stage/` | no compile, only package and verify |
+| 2.5 | host compiler cache (`$RUNNER_TEMP/ccache`) | reuse unchanged host objects; touched modules still compile |
 | 3 | `/opt/local` (MacPorts dependencies) | compile Wine only |
 
 Keys, invalidation rules and runner permissions are described in
