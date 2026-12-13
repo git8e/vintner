@@ -65,6 +65,16 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
   rectangle so the macOS candidate window does not fall back to the screen's
   top-left.
 
+### DXMT layer
+
+- `patches/dxmt/0001-fps-unlock.diff` — Vintner's in-process Genshin frame-rate
+  worker, compiled into DXMT's `d3d11.dll`. It is inert unless the launcher sets
+  `HK4E_FPS_UNLOCK=1` for the game process. The worker scans the game's
+  `il2cpp` section, follows the same branch chain as the old helper, and updates
+  the writable frame-rate slot from inside the process; it does not use
+  `OpenProcess` or `WriteProcessMemory`. DXMT 0.81 is LGPL-2.1-or-later, so the
+  patched build is source-distributed through this patch.
+
 ### Anti-cheat layer
 
 - `1000` — CrossOver 26.3.0 `ntdll` Rosetta/executable-page fix.

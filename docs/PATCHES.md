@@ -20,6 +20,10 @@ The machine-readable inventory is
 [`patches/catalog.json`](../patches/catalog.json). Run
 `python3 scripts/check-catalog.py` after changing any patch or manifest.
 
+DXMT is a separate source tree. By default the runtime downloads an upstream
+DXMT release; a build can instead use a patched DXMT release from
+[`patches/dxmt/`](../patches/dxmt/). That patch is not applied to Wine.
+
 ## Source policy
 
 The preferred source for a new **general** Wine patch is the Wine fork used by
@@ -134,6 +138,30 @@ The backport reports all three to the driver, so the macOS candidate window
 is anchored to the text field rather than the screen's top-left. It applies
 only to the builtin `imm32` IME and does not affect applications that use
 their own IME UI.
+
+## DXMT source patch
+
+DXMT is built from [3Shain/dxmt](https://github.com/3Shain/dxmt) when the
+runtime needs the in-process Genshin frame-rate worker. The source patch lives
+in [`patches/dxmt/`](../patches/dxmt/) and is applied before DXMT's Meson build.
+
+| Patch | Source | Purpose |
+| --- | --- | --- |
+| `0001-fps-unlock.diff` | Vintner | Add `d3d11_fps_unlock.cpp` and start it from the first `D3D11CreateDeviceAndSwapChain` call. The worker reads `HK4E_FPS_CONFIG`, scans the game's `il2cpp` section, and updates the writable frame-rate slot in-process. It never calls `OpenProcess` or `WriteProcessMemory`. |
+
+The worker is inert unless the launcher sets `HK4E_FPS_UNLOCK=1` in the game
+process environment. It also reads `HK4E_FPS_STATUS` and `HK4E_FPS_LOG` for the
+UI. The launcher only sets these variables for the game process, so other Wine
+processes in the prefix never start a worker. The target is clamped to 30-240
+FPS; the optional power-save mode uses 10 FPS while the game window is not
+foreground.
+
+Build a patched DXMT release with
+[`scripts/build-dxmt-fps.sh`](../scripts/build-dxmt-fps.sh), or run the
+`DXMT FPS build` workflow. The release asset has the same layout as an upstream
+DXMT tarball, so the runtime build can consume it with `dxmt_url` and
+`dxmt_fps=true` without changing the Wine patch set. The resulting runtime
+manifest records `inProcessFPS: true`.
 
 ## `anticheat` group
 
