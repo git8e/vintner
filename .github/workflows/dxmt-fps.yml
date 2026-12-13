@@ -53,10 +53,17 @@ jobs:
           xcodebuild -version
           xcrun -f metal
 
-      - name: Install build tools
+      - name: Install mingw-w64
+        uses: tecolicom/actions-use-homebrew-tools@v1
+        with:
+          tools: mingw-w64
+
+      - name: Install Meson
         run: |
           set -euo pipefail
-          brew install mingw-w64 meson ninja
+          python3 -m pip install --break-system-packages meson==1.10.0
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
           x86_64-w64-mingw32-gcc --version
           meson --version
 
