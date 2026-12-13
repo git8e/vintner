@@ -1,9 +1,103 @@
 # Render Windows application icons with the macOS squircle template inside
 # winemac.drv, and optionally publish/bounce the Dock tile before the first
 # window appears (WHISKY_DOCK_BOUNCE=1, WHISKY_DOCK_CLAIM=<file>).
+diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
+index ed2af10..94e6953 100644
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -26,6 +26,11 @@
+ #import "cocoa_event.h"
+ #import "cocoa_window.h"
+ 
++#include <fcntl.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
+@@ -103,11 +108,13 @@ @interface WineApplicationController ()
+ @property (retain, nonatomic) NSTimer* cursorTimer;
+ @property (retain, nonatomic) NSCursor* cursor;
+ @property (retain, nonatomic) NSImage* applicationIcon;
++@property (nonatomic) BOOL foregroundInitialized;
+ @property (readonly, nonatomic) BOOL inputSourceIsInputMethod;
+ @property (retain, nonatomic) WineWindow* mouseCaptureWindow;
+ 
+     - (void) setupObservations;
+     - (void) applicationDidBecomeActive:(NSNotification *)notification;
++    - (void) showLaunchDockIconIfNeeded;
+ 
+     static void PerformRequest(void *info);
+ 
+@@ -118,6 +125,7 @@ @implementation WineApplicationController
+ 
+     @synthesize keyboardType, lastFlagsChanged;
+     @synthesize applicationIcon;
++    @synthesize foregroundInitialized;
+     @synthesize cursorFrames, cursorTimer, cursor;
+     @synthesize mouseCaptureWindow;
+     @synthesize lastSetCursorPositionTime;
+@@ -224,7 +232,7 @@ - (void) dealloc
+ 
+     - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+     {
+-        if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
++        if (!self.foregroundInitialized)
+         {
+             NSMenu* mainMenu;
+             NSMenu* submenu;
+@@ -232,6 +240,7 @@ - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+             NSString* title;
+             NSMenuItem* item;
+ 
++            self.foregroundInitialized = YES;
+             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+ 
+             if (activateIfTransformed)
+@@ -1065,6 +1074,36 @@ - (void) setApplicationIconFromCGImageArray:(NSArray*)images
+         }
+ 
+         self.applicationIcon = nsimage;
++        [self showLaunchDockIconIfNeeded];
++    }
++
++    /* Wine normally turns itself into a regular application only when the
++     * first window is created.  A game can spend a long time loading before
++     * that happens, so the launcher asks us to publish the Dock tile (and
++     * bounce it once) as soon as the process has an application icon.  The
++     * optional claim file keeps multi-process launches to a single tile. */
++    - (void) showLaunchDockIconIfNeeded
++    {
++        static BOOL shown;
++        const char *enabled = getenv("WHISKY_DOCK_BOUNCE");
++        const char *claim = getenv("WHISKY_DOCK_CLAIM");
++        int fd;
++
++        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++
++        if (claim && *claim)
++        {
++            fd = open(claim, O_CREAT | O_EXCL | O_WRONLY, 0600);
++            if (fd < 0) return;
++            close(fd);
++        }
++
++        shown = YES;
++        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
++        if (self.applicationIcon)
++            [NSApp setApplicationIconImage:self.applicationIcon];
++        if (![NSApp isActive])
++            [NSApp requestUserAttention:NSInformationalRequest];
+     }
+ 
+     - (void) handleCommandTab
+diff --git a/dlls/winemac.drv/image.c b/dlls/winemac.drv/image.c
+index 7fb45f3..19b3641 100644
 --- a/dlls/winemac.drv/image.c
 +++ b/dlls/winemac.drv/image.c
-@@ -25,9 +25,341 @@
+@@ -25,8 +25,320 @@
  #include "config.h"
  #include "macdrv.h"
  
@@ -13,14 +107,19 @@
  WINE_DEFAULT_DEBUG_CHANNEL(image);
  
 +#define APP_ICON_CANVAS_SIZE 1024
-+#define APP_ICON_CONTENT_INSET 100.0
++/* Native macOS icons use an 824px tile.  The extra margin makes full-bleed
++ * Windows icons look a size class smaller than their neighbours, so use a
++ * slightly wider 896px tile and keep only a small optical margin. */
++#define APP_ICON_CONTENT_INSET 64.0
 +#define APP_ICON_SQUIRCLE_EXPONENT 4.5
 +#define APP_ICON_SQUIRCLE_SEGMENTS 2048
-+#define APP_ICON_INNER_FRACTION 0.68
++/* Icons with transparent corners get a plate; keep the artwork close to the
++ * plate edge instead of shrinking it into the middle. */
++#define APP_ICON_INNER_FRACTION 0.80
 +#define APP_ICON_LARGE_INNER_FRACTION 0.80
 +#define APP_ICON_TINT_AMOUNT 0.07
 +#define APP_ICON_ANALYSIS_PIXELS 256
- 
++
 +struct app_icon_analysis
 +{
 +    BOOL corners_opaque;
@@ -174,28 +273,6 @@
 +    CGContextRestoreGState(context);
 +}
 +
-+static void stroke_app_icon_path(CGContextRef context, CGPathRef path,
-+                                 CGFloat red, CGFloat green, CGFloat blue,
-+                                 CGFloat alpha, CGFloat width)
-+{
-+    CGColorSpaceRef color_space = CGColorSpaceCreateDeviceRGB();
-+    CGFloat components[4] = {red, green, blue, alpha};
-+    CGColorRef color;
-+
-+    if (!color_space) return;
-+    color = CGColorCreate(color_space, components);
-+    CGColorSpaceRelease(color_space);
-+    if (!color) return;
-+
-+    CGContextSaveGState(context);
-+    CGContextAddPath(context, path);
-+    CGContextSetStrokeColorWithColor(context, color);
-+    CGContextSetLineWidth(context, width);
-+    CGContextStrokePath(context);
-+    CGColorRelease(color);
-+    CGContextRestoreGState(context);
-+}
-+
 +static void draw_full_bleed_app_icon(CGImageRef source, CGContextRef context,
 +                                     CGRect content, CGPathRef path)
 +{
@@ -213,7 +290,6 @@
 +                                               width, height), source);
 +        end_app_icon_shadow(context);
 +    }
-+    stroke_app_icon_path(context, path, 1, 1, 1, 0.30, 2);
 +}
 +
 +static void draw_plated_app_icon(CGImageRef source, CGContextRef context,
@@ -246,8 +322,6 @@
 +        end_app_icon_shadow(context);
 +    }
 +    CGGradientRelease(gradient);
-+
-+    stroke_app_icon_path(context, path, 1, 1, 1, 0.75, 2);
 +
 +    full_square = analysis->bounds.size.width > 0.9 && analysis->bounds.size.height > 0.9;
 +    inner_size = content.size.width * (full_square ? APP_ICON_LARGE_INNER_FRACTION
@@ -341,20 +415,18 @@
 +    return best;
 +}
 +
-+
+ 
  /***********************************************************************
   *              create_cgimage_from_icon_bitmaps
-  */
-@@ -292,6 +624,25 @@
-         CFRelease(images);
+@@ -293,5 +605,24 @@ CFArrayRef create_app_icon_images(void)
          images = NULL;
      }
-+
+ 
 +    if (images)
 +    {
 +        CGImageRef best = largest_app_icon(images);
 +        CGImageRef templated = create_templated_app_icon(best);
- 
++
 +        if (templated)
 +        {
 +            CFMutableArrayRef templated_images = CFArrayCreateMutable(NULL, 1,
@@ -371,95 +443,3 @@
 +
      return images;
  }
---- a/dlls/winemac.drv/cocoa_app.m
-+++ b/dlls/winemac.drv/cocoa_app.m
-@@ -26,6 +26,11 @@
- #import "cocoa_event.h"
- #import "cocoa_window.h"
- 
-+#include <fcntl.h>
-+#include <stdlib.h>
-+#include <string.h>
-+#include <unistd.h>
-+
- #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
- 
- WINE_DEFAULT_DEBUG_CHANNEL(macdrv);
-@@ -103,11 +108,13 @@
- @property (retain, nonatomic) NSTimer* cursorTimer;
- @property (retain, nonatomic) NSCursor* cursor;
- @property (retain, nonatomic) NSImage* applicationIcon;
-+@property (nonatomic) BOOL foregroundInitialized;
- @property (readonly, nonatomic) BOOL inputSourceIsInputMethod;
- @property (retain, nonatomic) WineWindow* mouseCaptureWindow;
- 
-     - (void) setupObservations;
-     - (void) applicationDidBecomeActive:(NSNotification *)notification;
-+    - (void) showLaunchDockIconIfNeeded;
- 
-     static void PerformRequest(void *info);
- 
-@@ -118,6 +125,7 @@
- 
-     @synthesize keyboardType, lastFlagsChanged;
-     @synthesize applicationIcon;
-+    @synthesize foregroundInitialized;
-     @synthesize cursorFrames, cursorTimer, cursor;
-     @synthesize mouseCaptureWindow;
-     @synthesize lastSetCursorPositionTime;
-@@ -224,7 +232,7 @@
- 
-     - (void) transformProcessToForeground:(BOOL)activateIfTransformed
-     {
--        if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
-+        if (!self.foregroundInitialized)
-         {
-             NSMenu* mainMenu;
-             NSMenu* submenu;
-@@ -232,6 +240,7 @@
-             NSString* title;
-             NSMenuItem* item;
- 
-+            self.foregroundInitialized = YES;
-             [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
- 
-             if (activateIfTransformed)
-@@ -1065,8 +1074,38 @@
-         }
- 
-         self.applicationIcon = nsimage;
-+        [self showLaunchDockIconIfNeeded];
-     }
- 
-+    /* Wine normally turns itself into a regular application only when the
-+     * first window is created.  A game can spend a long time loading before
-+     * that happens, so the launcher asks us to publish the Dock tile (and
-+     * bounce it once) as soon as the process has an application icon.  The
-+     * optional claim file keeps multi-process launches to a single tile. */
-+    - (void) showLaunchDockIconIfNeeded
-+    {
-+        static BOOL shown;
-+        const char *enabled = getenv("WHISKY_DOCK_BOUNCE");
-+        const char *claim = getenv("WHISKY_DOCK_CLAIM");
-+        int fd;
-+
-+        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
-+
-+        if (claim && *claim)
-+        {
-+            fd = open(claim, O_CREAT | O_EXCL | O_WRONLY, 0600);
-+            if (fd < 0) return;
-+            close(fd);
-+        }
-+
-+        shown = YES;
-+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-+        if (self.applicationIcon)
-+            [NSApp setApplicationIconImage:self.applicationIcon];
-+        if (![NSApp isActive])
-+            [NSApp requestUserAttention:NSInformationalRequest];
-+    }
-+
-     - (void) handleCommandTab
-     {
-         if ([NSApp isActive])

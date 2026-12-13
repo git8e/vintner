@@ -5,7 +5,8 @@
     "base": "Required platform and DXMT integration; applied to every build.",
     "anticheat": "General kernel-driver and anti-cheat compatibility.",
     "performance": "General performance features.",
-    "game": "Program-specific patches. Each program is stored in its own subdirectory."
+    "game": "Program-specific patches. Each program is stored in its own subdirectory.",
+    "dxmt": "Patches applied to the DXMT source before it is built."
   },
   "patches": [
     {
@@ -86,6 +87,22 @@
       "validation": [
         "applies-cleanly-wine-11.23",
         "backported-from-wine-mr-12077"
+      ]
+    },
+    {
+      "file": "dxmt/0001-fps-unlock.diff",
+      "group": "dxmt",
+      "program": null,
+      "scope": "Adds an in-process FPS unlock worker to DXMT's d3d11.dll; inert unless HK4E_FPS_UNLOCK is set.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner in-process frame-rate worker for Genshin Impact",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-dxmt-0.81",
+        "compiles-mingw-w64-x86_64"
       ]
     },
     {

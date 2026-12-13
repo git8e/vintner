@@ -1,0 +1,174 @@
+name: DXMT FPS build
+
+# Builds a patched DXMT release for Vintner's in-process Genshin frame-rate
+# unlock. The resulting tarball is consumed by the normal Vintner runtime
+# build through DXMT_URL. This workflow is separate from the Wine build so a
+# DXMT-only change does not force Wine to recompile.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dxmt_version:
+        description: 'DXMT release tag to patch'
+        default: '0.81'
+      publish:
+        description: 'Publish the DXMT release'
+        type: boolean
+        default: true
+      runner:
+        description: 'Intel runner label'
+        type: choice
+        options: [macos-15-intel, macos-26-intel]
+        default: macos-15-intel
+
+concurrency:
+  group: dxmt-fps-${{ github.event.inputs.dxmt_version || '0.81' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  DXMT_VERSION: ${{ inputs.dxmt_version || '0.81' }}
+  WINE_TOOLCHAIN_URL: https://github.com/3Shain/wine/releases/download/v8.16-3shain/wine.tar.gz
+  LLVM_VERSION: llvmorg-15.0.7
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 240
+    steps:
+      - name: Checkout Vintner
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$XCODE" ]; then
+            echo "No Xcode installation found" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcrun -f metal
+
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          brew install mingw-w64 meson ninja
+          x86_64-w64-mingw32-gcc --version
+          meson --version
+
+      - name: Checkout DXMT
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "v${DXMT_VERSION}" \
+            https://github.com/3Shain/dxmt.git dxmt-src
+          cd dxmt-src
+          git submodule update --init --recursive
+
+      - name: Cache Wine toolchain
+        id: wine-cache
+        uses: actions/cache@v4
+        with:
+          path: dxmt-src/toolchains/wine
+          key: dxmt-wine-v8.16-3shain-${{ runner.os }}
+
+      - name: Install Wine toolchain
+        if: steps.wine-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p dxmt-src/toolchains/wine
+          curl -fL --retry 3 -o wine.tar.gz "$WINE_TOOLCHAIN_URL"
+          tar -zxf wine.tar.gz -C dxmt-src/toolchains/wine
+          rm wine.tar.gz
+
+      - name: Cache LLVM Darwin
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: dxmt-src/toolchains/llvm-darwin
+          key: dxmt-llvm-darwin-15.0.7-x86_64-${{ runner.os }}-v1
+
+      - name: Build LLVM Darwin
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$LLVM_VERSION" \
+            https://github.com/llvm/llvm-project.git dxmt-src/toolchains/llvm-project
+          cmake -B dxmt-src/toolchains/llvm-darwin-build \
+            -S dxmt-src/toolchains/llvm-project/llvm \
+            -DCMAKE_INSTALL_PREFIX="$PWD/dxmt-src/toolchains/llvm-darwin" \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DLLVM_HOST_TRIPLE=x86_64-apple-darwin \
+            -DLLVM_ENABLE_ASSERTIONS=On \
+            -DLLVM_ENABLE_ZSTD=Off \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-D_LIBCPP_KEEP_TRANSITIVE_INCLUDES_LLVM23" \
+            -DLLVM_TARGETS_TO_BUILD="" \
+            -DLLVM_BUILD_TOOLS=Off \
+            -DLLVM_INCLUDE_BENCHMARKS=Off \
+            -DBUG_REPORT_URL="https://github.com/3Shain/dxmt" \
+            -DPACKAGE_VENDOR="DXMT" \
+            -DLLVM_VERSION_PRINTER_SHOW_HOST_TARGET_INFO=Off \
+            -G Ninja
+          cmake --build dxmt-src/toolchains/llvm-darwin-build
+          cmake --install dxmt-src/toolchains/llvm-darwin-build
+
+      - name: Build patched DXMT
+        env:
+          PATCH_FILE: ${{ github.workspace }}/patches/dxmt/0001-fps-unlock.diff
+        run: |
+          set -euo pipefail
+          bash scripts/build-dxmt-fps.sh dxmt-src "$RUNNER_TEMP/dxmt-out" "$DXMT_VERSION"
+
+      - name: Inspect artifact
+        run: |
+          set -euo pipefail
+          tar -tzf "$RUNNER_TEMP/dxmt-out/dxmt-v${DXMT_VERSION}-vintner-fps.tar.gz" | head -40
+          ls -lh "$RUNNER_TEMP/dxmt-out"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dxmt-v${{ env.DXMT_VERSION }}-vintner-fps
+          path: |
+            ${{ runner.temp }}/dxmt-out/*.tar.gz
+            ${{ runner.temp }}/dxmt-out/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="dxmt-v${DXMT_VERSION}-vintner-fps"
+          NOTES="$RUNNER_TEMP/dxmt-notes.md"
+          {
+            echo "Patched DXMT ${DXMT_VERSION} with Vintner's in-process FPS unlock."
+            echo
+            echo "- Adds \`src/d3d11/d3d11_fps_unlock.cpp\` to DXMT's \`d3d11.dll\`."
+            echo "- Starts only when \`HK4E_FPS_UNLOCK=1\` is set for the game process."
+            echo "- Reads \`HK4E_FPS_CONFIG\`, \`HK4E_FPS_STATUS\`, and \`HK4E_FPS_LOG\` from the environment."
+            echo "- Does not use \`OpenProcess\` or \`WriteProcessMemory\`; the game's frame-rate slot is updated in-process."
+            echo
+            echo '```'
+            echo "tar -xf dxmt-v${DXMT_VERSION}-vintner-fps.tar.gz"
+            echo '```'
+            echo
+            echo "Source patch: \`patches/dxmt/0001-fps-unlock.diff\`."
+          } > "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber \
+              "$RUNNER_TEMP"/dxmt-out/*.tar.gz \
+              "$RUNNER_TEMP"/dxmt-out/*.sha256
+            gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file "$NOTES" \
+              "$RUNNER_TEMP"/dxmt-out/*.tar.gz \
+              "$RUNNER_TEMP"/dxmt-out/*.sha256
+          fi
+
