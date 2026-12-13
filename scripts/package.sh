@@ -11,7 +11,7 @@
 # - removes host LC_RPATHs and ad-hoc signs every Mach-O file
 #
 # Usage: package.sh <stage-dir> <out-dir>
-# Env:   FLAVOR, WINE_VERSION, DXMT_VERSION, DXMT_URL, DXMT_SHA256,
+# Env:   FLAVOR, WINE_VERSION, DXMT_VERSION, DXMT_URL, DXMT_SHA256, DXMT_FPS,
 #        PATCH_EXTRAS, TAG, RUNTIME_REVISION, GSTREAMER, OVERLAY_SHA,
 #        RUNNER_LABEL, GSTREAMER_FRAMEWORK (optional source framework),
 #        PREFIX (default /opt/local)
@@ -28,6 +28,7 @@ source "$SCRIPT_DIR/patch-groups.sh"
 FLAVOR="${FLAVOR:-devel}"
 WINE_VERSION="${WINE_VERSION:-unknown}"
 DXMT_VERSION="${DXMT_VERSION:-none}"
+DXMT_FPS="${DXMT_FPS:-false}"
 RUNTIME_REVISION="${RUNTIME_REVISION:-1}"
 case "$RUNTIME_REVISION" in
   '' | *[!0-9]*) echo "package.sh: RUNTIME_REVISION must be a positive integer" >&2; exit 1 ;;
@@ -350,6 +351,7 @@ if [ -n "$PATCH_EXTRAS" ]; then
 fi
 PATCH_JSON="$(printf '    "%s",\n' "${PATCHES[@]}" | sed '$ s/,$//')"
 if gstreamer_enabled; then GSTREAMER_JSON=true; else GSTREAMER_JSON=false; fi
+if [ "$DXMT_FPS" = "true" ]; then DXMT_FPS_JSON=true; else DXMT_FPS_JSON=false; fi
 
 cat > "$WINE/share/wine/build-info.json" <<EOF
 {
@@ -357,6 +359,7 @@ cat > "$WINE/share/wine/build-info.json" <<EOF
   "flavor": "${FLAVOR}",
   "wine": "${WINE_VERSION}",
   "dxmt": "${DXMT_VERSION}",
+  "inProcessFPS": ${DXMT_FPS_JSON},
   "patchProfile": "${PATCH_PROFILE}",
   "gstreamer": ${GSTREAMER_JSON},
   "overlay": "${OVERLAY_SHA}",
@@ -399,11 +402,11 @@ SHA256="$(awk '{print $1}' "$OUT/$TAG.tar.xz.sha256")"
 REPO="${GITHUB_REPOSITORY:-OWNER/REPO}"
 python3 - "$OUT/manifest-entry.json" "$REPO" "$TAG" "$SHA256" \
   "$WINE_VERSION" "$FLAVOR" "$DXMT_VERSION" "$PATCH_PROFILE" \
-  "$RUNTIME_REVISION" <<'PY'
+  "$RUNTIME_REVISION" "$DXMT_FPS" <<'PY'
 import json
 import sys
 
-path, repo, tag, sha, wine, flavor, dxmt, profile, revision = sys.argv[1:10]
+path, repo, tag, sha, wine, flavor, dxmt, profile, revision, in_process_fps = sys.argv[1:11]
 display = "Wine %s %s" % (wine, flavor)
 if profile != "base":
     display += " (%s)" % profile
@@ -433,6 +436,8 @@ if flavor != "crossover":
 if dxmt != "none":
     entry["renderBackend"] = "dxmt"
     entry["bundledDXMT"] = True
+if in_process_fps == "true":
+    entry["inProcessFPS"] = True
 
 with open(path, "w", encoding="utf-8") as fp:
     json.dump(entry, fp, ensure_ascii=False, indent=2)

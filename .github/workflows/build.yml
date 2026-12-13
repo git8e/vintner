@@ -23,6 +23,18 @@ on:
         type: choice
         options: [auto, '0.81', '0.80', none]
         default: auto
+      dxmt_url:
+        description: 'Optional DXMT tarball URL (requires dxmt=<version>)'
+        type: string
+        default: ''
+      dxmt_sha256:
+        description: 'Optional SHA-256 for dxmt_url'
+        type: string
+        default: ''
+      dxmt_fps:
+        description: 'DXMT includes the in-process HK4e FPS worker'
+        type: boolean
+        default: false
       gstreamer:
         description: 'Build and bundle GStreamer (media playback)'
         type: boolean
@@ -98,6 +110,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FLAVOR: ${{ inputs.flavor || 'devel' }}
           DXMT: ${{ inputs.dxmt || 'auto' }}
+          DXMT_URL_OVERRIDE: ${{ inputs.dxmt_url }}
+          DXMT_SHA256_OVERRIDE: ${{ inputs.dxmt_sha256 }}
           OVERLAY_REF: ${{ inputs.overlay_ref }}
           FORCE: ${{ inputs.force || 'false' }}
           RUNTIME_REVISION: ${{ inputs.runtime_revision || '1' }}
@@ -119,6 +133,7 @@ jobs:
       DXMT_VERSION: ${{ needs.resolve.outputs.dxmt_version }}
       DXMT_URL: ${{ needs.resolve.outputs.dxmt_url }}
       DXMT_SHA256: ${{ needs.resolve.outputs.dxmt_sha256 }}
+      DXMT_FPS: ${{ inputs.dxmt_fps || 'false' }}
       PATCH_EXTRAS: ${{ needs.resolve.outputs.patch_extras }}
       RUNTIME_REVISION: ${{ inputs.runtime_revision || '1' }}
       OVERLAY_REF: ${{ inputs.overlay_ref }}
@@ -140,7 +155,7 @@ jobs:
         id: patchhash
         run: |
           set -euo pipefail
-          sha="$(find patches -type f | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | awk '{print $1}')"
+          sha="$(find patches -type f ! -path 'patches/dxmt/*' | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done | shasum -a 256 | awk '{print $1}')"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Layer 1: the exact packaged tree for this wine+dxmt+patches combination.
@@ -149,7 +164,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/out
-          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ needs.resolve.outputs.dxmt_version }}-${{ steps.patchhash.outputs.sha }}-r${{ env.RUNTIME_REVISION }}-pkg${{ env.PACKAGE_VERSION }}
+          key: wine-out-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ needs.resolve.outputs.wine_version }}-${{ needs.resolve.outputs.portfile_sha }}-${{ env.FLAVOR }}-${{ env.GSTREAMER }}-${{ needs.resolve.outputs.patch_slug }}-${{ needs.resolve.outputs.dxmt_version }}-${{ needs.resolve.outputs.dxmt_sha256 }}-${{ steps.patchhash.outputs.sha }}-r${{ env.RUNTIME_REVISION }}-pkg${{ env.PACKAGE_VERSION }}
 
       - name: Free disk space
         if: steps.out-cache.outputs.cache-hit != 'true'
@@ -385,6 +400,9 @@ jobs:
               echo "- Optional patch groups: none (base build)"
             fi
             echo "- DXMT: ${DXMT_VERSION}"
+            if [ "${DXMT_FPS:-false}" = "true" ]; then
+              echo "- In-process HK4e FPS worker: \`patches/dxmt/0001-fps-unlock\`"
+            fi
             if [ "${RUNTIME_REVISION:-1}" -gt 1 ]; then
               echo "- Runtime revision: r${RUNTIME_REVISION}"
             fi

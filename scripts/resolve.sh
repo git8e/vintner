@@ -1,7 +1,8 @@
 #!/bin/bash
 # Resolve what to build, and decide whether it is already published.
 #
-# Env in:  FLAVOR, DXMT (auto|<version>|none), OVERLAY_REF, FORCE,
+# Env in:  FLAVOR, DXMT (auto|<version>|none), DXMT_URL_OVERRIDE,
+#          DXMT_SHA256_OVERRIDE, OVERLAY_REF, FORCE,
 #          CROSSOVER_VERSION, PATCH_EXTRAS, GITHUB_REPOSITORY, GH_TOKEN
 # Output:  wine_version, dxmt_version, dxmt_url, dxmt_sha256, tag,
 #          patch_extras, patch_slug, should_build (via $GITHUB_OUTPUT or stdout)
@@ -13,6 +14,8 @@ source "$SCRIPT_DIR/patch-groups.sh"
 
 FLAVOR="${FLAVOR:-devel}"
 DXMT_INPUT="${DXMT:-auto}"
+DXMT_URL_OVERRIDE="${DXMT_URL_OVERRIDE:-}"
+DXMT_SHA256_OVERRIDE="${DXMT_SHA256_OVERRIDE:-}"
 OVERLAY_REF="${OVERLAY_REF:-}"
 FORCE="${FORCE:-false}"
 RUNTIME_REVISION="${RUNTIME_REVISION:-1}"
@@ -122,6 +125,27 @@ if [ "$DXMT_INPUT" = "none" ]; then
   DXMT_VERSION="none"
   DXMT_URL=""
   DXMT_SHA256=""
+elif [ -n "$DXMT_URL_OVERRIDE" ]; then
+  # A locally published DXMT build (for example Vintner's in-process FPS
+  # worker). The version still controls the runtime tag and manifest label.
+  if [ "$DXMT_INPUT" = "auto" ]; then
+    echo "resolve: dxmt must name a version when DXMT_URL_OVERRIDE is set" >&2
+    exit 1
+  fi
+  DXMT_VERSION="$DXMT_INPUT"
+  DXMT_URL="$DXMT_URL_OVERRIDE"
+  if [ -n "$DXMT_SHA256_OVERRIDE" ]; then
+    DXMT_SHA256="$DXMT_SHA256_OVERRIDE"
+  else
+    TMP_TARBALL="$(mktemp)"
+    curl -fsSL -o "$TMP_TARBALL" "$DXMT_URL"
+    if command -v sha256sum >/dev/null 2>&1; then
+      DXMT_SHA256="$(sha256sum "$TMP_TARBALL" | awk '{print $1}')"
+    else
+      DXMT_SHA256="$(shasum -a 256 "$TMP_TARBALL" | awk '{print $1}')"
+    fi
+    rm -f "$TMP_TARBALL"
+  fi
 else
   if [ "$DXMT_INPUT" = "auto" ]; then
     RELEASE_URL="https://api.github.com/repos/3Shain/dxmt/releases/latest"

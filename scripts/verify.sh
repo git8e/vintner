@@ -195,6 +195,11 @@ if [ "$DXMT_VERSION" != "none" ]; then
   # The Wine stub is a few hundred bytes; DXMT's bridge is ~70 KB.
   SIZE="$(stat -f%z "$WM")"
   [ "$SIZE" -gt 40000 ] || fail "winemetal.dll still looks like the Wine stub ($SIZE bytes)"
+  if [ "${DXMT_FPS:-false}" = "true" ]; then
+    grep -aq "HK4E_FPS_UNLOCK" "$D3D11" \
+      || fail "d3d11.dll lacks the in-process HK4e FPS worker"
+    echo "ok: in-process HK4e FPS worker present"
+  fi
   echo "ok: DXMT d3d11.dll + dxgi.dll + winemetal.dll/.so baked in"
 fi
 
