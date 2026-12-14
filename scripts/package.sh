@@ -364,6 +364,8 @@ cat > "$WINE/share/wine/build-info.json" <<EOF
   "wine": "${WINE_VERSION}",
   "dxmt": "${DXMT_VERSION}",
   "inProcessFPS": ${DXMT_FPS_JSON},
+  "nativeDockIcon": true,
+  "nativeGameMode": true,
   "patchProfile": "${PATCH_PROFILE}",
   "gstreamer": ${GSTREAMER_JSON},
   "overlay": "${OVERLAY_SHA}",
@@ -375,6 +377,10 @@ ${PATCH_JSON}
 }
 EOF
 cp "$WINE/share/wine/build-info.json" "$OUT/build-info.json"
+
+# The per-game application-bundle helper is part of the runtime, so the
+# launcher can select the bundle loader without shipping Wine-specific logic.
+install -m 0755 "$SCRIPT_DIR/vintner-gamemode.sh" "$WINE/bin/vintner-gamemode"
 
 if [ -z "${TAG:-}" ]; then
   if [ "$FLAVOR" = "crossover" ]; then
@@ -437,6 +443,7 @@ if flavor != "crossover":
     # CrossOver build script still applies only the DXMT pair.
     entry["nativeAudioFollow"] = True
     entry["nativeDockIcon"] = True
+    entry["nativeGameMode"] = True
 if dxmt != "none":
     entry["renderBackend"] = "dxmt"
     entry["bundledDXMT"] = True

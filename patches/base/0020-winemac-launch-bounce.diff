@@ -1,0 +1,180 @@
+# Publish the per-game bundle's Dock tile as soon as the game process starts
+# and bounce it until the first Wine window is visible. Applies after 0017.
+# The runtime launches every Wine process from the same bundle; only the
+# process whose Windows executable matches WHISKY_DOCK_GAME claims the tile.
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -109,12 +109,17 @@
+ @property (retain, nonatomic) NSCursor* cursor;
+ @property (retain, nonatomic) NSImage* applicationIcon;
+ @property (nonatomic) BOOL foregroundInitialized;
++@property (retain, nonatomic) NSTimer* launchBounceTimer;
++@property (nonatomic) NSInteger launchAttentionRequest;
+ @property (readonly, nonatomic) BOOL inputSourceIsInputMethod;
+ @property (retain, nonatomic) WineWindow* mouseCaptureWindow;
+ 
+     - (void) setupObservations;
+     - (void) applicationDidBecomeActive:(NSNotification *)notification;
+     - (void) showLaunchDockIconIfNeeded;
++    - (void) startLaunchDockBounceIfNeeded;
++    - (void) bounceLaunchDockIcon:(NSTimer*)timer;
++    - (void) stopLaunchDockBounce;
+ 
+     static void PerformRequest(void *info);
+ 
+@@ -126,6 +131,7 @@
+     @synthesize keyboardType, lastFlagsChanged;
+     @synthesize applicationIcon;
+     @synthesize foregroundInitialized;
++    @synthesize launchBounceTimer, launchAttentionRequest;
+     @synthesize cursorFrames, cursorTimer, cursor;
+     @synthesize mouseCaptureWindow;
+     @synthesize lastSetCursorPositionTime;
+@@ -211,6 +217,8 @@
+         [cursor release];
+         [screenFrameCGRects release];
+         [applicationIcon release];
++        [launchBounceTimer invalidate];
++        [launchBounceTimer release];
+         [clipCursorHandler release];
+         [cursorTimer release];
+         [cursorFrames release];
+@@ -232,6 +240,8 @@
+ 
+     - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+     {
++        [self stopLaunchDockBounce];
++
+         if (!self.foregroundInitialized)
+         {
+             NSMenu* mainMenu;
+@@ -1074,22 +1084,63 @@
+         }
+ 
+         self.applicationIcon = nsimage;
++        if (self.launchBounceTimer)
++            [NSApp setApplicationIconImage:self.applicationIcon];
+         [self showLaunchDockIconIfNeeded];
++    }
++
++    /* The runtime launches all Wine processes from one per-game bundle.  Only
++     * the process whose Windows executable is the game may publish the Dock
++     * tile; cmd.exe, wineboot and helper processes stay LSUIElement. */
++    static BOOL launch_process_is_game(void)
++    {
++        const char *game = getenv("WHISKY_DOCK_GAME");
++        WCHAR path[32768];
++        DWORD length;
++        NSString* executable;
++        NSString* expected;
++
++        if (!game || !*game) return NO;
++        length = GetModuleFileNameW(NULL, path, ARRAY_SIZE(path));
++        if (!length) return NO;
++
++        executable = [NSString stringWithCharacters:path length:length];
++        executable = [[executable stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent];
++        expected = [NSString stringWithUTF8String:game];
++        expected = [[expected stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent];
++        return [executable caseInsensitiveCompare:expected] == NSOrderedSame;
+     }
+ 
++    static void launch_set_bundle_icon(void)
++    {
++        NSString* iconFile = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleIconFile"];
++        NSString* path;
++        NSImage* icon;
++
++        if (![iconFile length]) return;
++        path = [[NSBundle mainBundle] pathForResource:[iconFile stringByDeletingPathExtension]
++                                               ofType:[iconFile pathExtension]];
++        if (!path) path = [[NSBundle mainBundle] pathForResource:iconFile ofType:nil];
++        if (!path) return;
++
++        icon = [[[NSImage alloc] initWithContentsOfFile:path] autorelease];
++        if (icon) [NSApp setApplicationIconImage:icon];
++    }
++
+     /* Wine normally turns itself into a regular application only when the
+      * first window is created.  A game can spend a long time loading before
+-     * that happens, so the launcher asks us to publish the Dock tile (and
+-     * bounce it once) as soon as the process has an application icon.  The
+-     * optional claim file keeps multi-process launches to a single tile. */
+-    - (void) showLaunchDockIconIfNeeded
++     * that happens, so publish the bundle's tile at process start and keep
++     * asking for attention until transformProcessToForeground runs.  The
++     * optional claim file keeps multi-process launches to a single tile. */
++    - (void) startLaunchDockBounceIfNeeded
+     {
+-        static BOOL shown;
++        static BOOL started;
+         const char *enabled = getenv("WHISKY_DOCK_BOUNCE");
+         const char *claim = getenv("WHISKY_DOCK_CLAIM");
+         int fd;
+ 
+-        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++        if (started || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++        if (!launch_process_is_game()) return;
+ 
+         if (claim && *claim)
+         {
+@@ -1098,14 +1149,47 @@
+             close(fd);
+         }
+ 
+-        shown = YES;
++        started = YES;
+         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+-        if (self.applicationIcon)
+-            [NSApp setApplicationIconImage:self.applicationIcon];
++        launch_set_bundle_icon();
+         if (![NSApp isActive])
+-            [NSApp requestUserAttention:NSInformationalRequest];
++            self.launchAttentionRequest = [NSApp requestUserAttention:NSInformationalRequest];
++        self.launchBounceTimer = [[NSTimer scheduledTimerWithTimeInterval:1.0
++                                                                   target:self
++                                                                 selector:@selector(bounceLaunchDockIcon:)
++                                                                 userInfo:nil
++                                                                  repeats:YES] retain];
++    }
++
++    - (void) bounceLaunchDockIcon:(NSTimer*)timer
++    {
++        if ([NSApp isActive]) return;
++
++        if (self.launchAttentionRequest)
++            [NSApp cancelUserAttentionRequest:self.launchAttentionRequest];
++        self.launchAttentionRequest = [NSApp requestUserAttention:NSInformationalRequest];
++    }
++
++    - (void) stopLaunchDockBounce
++    {
++        if (self.launchBounceTimer)
++        {
++            [self.launchBounceTimer invalidate];
++            [self.launchBounceTimer release];
++            self.launchBounceTimer = nil;
++        }
++        if (self.launchAttentionRequest)
++        {
++            [NSApp cancelUserAttentionRequest:self.launchAttentionRequest];
++            self.launchAttentionRequest = 0;
++        }
+     }
+ 
++    - (void) showLaunchDockIconIfNeeded
++    {
++        [self startLaunchDockBounceIfNeeded];
++    }
++
+     - (void) handleCommandTab
+     {
+         if ([NSApp isActive])
+@@ -2210,6 +2294,7 @@
+     - (void)applicationDidFinishLaunching:(NSNotification *)notification
+     {
+         CGDisplayRegisterReconfigurationCallback(DisplayReconfigCallback, NULL);
++        [self startLaunchDockBounceIfNeeded];
+     }
+ 
+     - (void)applicationDidBecomeActive:(NSNotification *)notification
