@@ -34,6 +34,9 @@ tree used by Vintner. Two Vintner-owned patches add native macOS integration:
 | `base/0015-winemetal-new-stub.diff` | `riverfog7/macports-wine` | Adds the `winemetal.dll` stub module that DXMT's PE module replaces. |
 | `base/0016-winecoreaudio-follow-default-output.diff` | Vintner | Follows the macOS default output device for active shared-mode render streams. |
 | `base/0017-winemac-native-app-icon.diff` | Vintner | Applies the macOS squircle template in `winemac.drv` and optionally publishes/bounces the Dock tile early. |
+| `base/0020-winemac-launch-bounce.diff` | Vintner | Publishes the per-game bundle tile at game-process start and bounces until the first window. |
+| `base/0021-winemac-ime-fallback.diff` | Vintner | Falls back to the focused window for the IME candidate rectangle when the app reports none. |
+| `base/0022-winecoreaudio-default-output-poll.diff` | Vintner | Polls the default output device as a fallback for CoreAudio notifications. |
 
 The upstream `0014` targets an older Wine/CrossOver tree. Its helper
 `macdrv_client_surface_create()` no longer exists in Wine 11.23, and the
@@ -54,7 +57,7 @@ the numbered CrossOver patches that already exist in the Gcenx Portfile.
 `0904` is the `imm32` backport of Wine MR !12077 that keeps the macOS IME
 candidate window at the composition caret instead of the screen's top-left.
 
-All five patches apply with `patch -p1 --fuzz=0` to `wine-11.23`. The modified
+All eight base patches apply with `patch -p1 --fuzz=0` to `wine-11.23`. The modified
 `winemac.so` and `winecoreaudio.so` compile in a Wine 11.23 x86_64 build. The
 `0017` early Dock path was exercised with a clean prefix: the claim file was
 created and the Wine app process registered as a foreground application. The
@@ -90,4 +93,7 @@ eb782fe7a1a8e7f0f428f215f75eb9cb9b019400362fb622482ced009b3156db  base/0014-wine
 0b978096389983947f6fbb4cff44f52a0a654201c0bf032c25ddaa8250885c7b  base/0016-winecoreaudio-follow-default-output.diff
 7d8b81d0626a7ea93f6dc18571eaba9af2fca5146c760f794a945e514c31fcea  base/0017-winemac-native-app-icon.diff
 0f7a733f126892f139b2aed5eea327c07f6ac7961a6c63394c87e38a74561fce  base/0018-imm32-ime-caret-position.diff
+0f2601a093d521ecadab5da008814f3b5874b13656a463e6dbbcd9d9f8518953  base/0020-winemac-launch-bounce.diff
+791ed6705d622d1989f900d16ea38b4e1051cbded48561b08ac3f8f745ed3451  base/0021-winemac-ime-fallback.diff
+47fab07973ec399eaece22a6258ba99fb1d82bfdf48ce7a89813d0c312e41a12  base/0022-winecoreaudio-default-output-poll.diff
 ```
