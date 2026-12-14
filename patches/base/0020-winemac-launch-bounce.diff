@@ -113,7 +113,7 @@
          int fd;
  
 -        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
-+        if (started || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++        if (started || self.foregroundInitialized || !enabled || !*enabled || !strcmp(enabled, "0")) return;
 +        if (!launch_process_is_game()) return;
  
          if (claim && *claim)

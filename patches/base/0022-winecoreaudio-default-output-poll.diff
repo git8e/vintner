@@ -1,0 +1,66 @@
+# Poll the macOS default output device in addition to CoreAudio listener
+# callbacks. Some display reconnects change the default device without
+# delivering the listener notification, leaving a running game on the old
+# output. Retargeting a stream that is already on the device is a no-op.
+--- a/dlls/winecoreaudio.drv/coreaudio.c
++++ b/dlls/winecoreaudio.drv/coreaudio.c
+@@ -135,6 +135,8 @@
+ static pthread_once_t default_output_once = PTHREAD_ONCE_INIT;
+ static struct coreaudio_stream *default_output_streams;
+ 
++static void *default_output_poll(void *arg);
++
+ static BOOL follow_default_output(void)
+ {
+     const char *value = getenv("WHISKY_AUDIO_FOLLOW");
+@@ -237,6 +239,50 @@
+                                         default_output_listener, NULL);
+     if (sc != noErr)
+         WARN("failed to register the default output listener: %x\n", (int)sc);
++    {
++        pthread_t thread;
++        if (pthread_create(&thread, NULL, default_output_poll, NULL) == 0)
++            pthread_detach(thread);
++    }
++}
++
++/* CoreAudio does not always deliver the default-output listener when a display
++ * is disconnected or the user switches output from Control Center. Poll as a
++ * fallback; retarget_stream() is a no-op when the stream is already there. */
++static void *default_output_poll(void *arg)
++{
++    AudioObjectPropertyAddress addr;
++    AudioDeviceID last = kAudioObjectUnknown;
++    struct coreaudio_stream *stream;
++
++    (void)arg;
++    addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
++    addr.mScope = kAudioObjectPropertyScopeGlobal;
++    addr.mElement = kAudioObjectPropertyElementMain;
++
++    for (;;)
++    {
++        AudioDeviceID device = kAudioObjectUnknown;
++        UInt32 size = sizeof(device);
++
++        sleep(2);
++        if (!follow_default_output()) continue;
++        if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, 0, NULL,
++                                       &size, &device) != noErr)
++            continue;
++        if (device == kAudioObjectUnknown || device == last) continue;
++        last = device;
++
++        pthread_mutex_lock(&default_output_lock);
++        for (stream = default_output_streams; stream; stream = stream->next)
++        {
++            if (stream->flow != eRender || stream->share != AUDCLNT_SHAREMODE_SHARED)
++                continue;
++            retarget_stream(stream, device);
++        }
++        pthread_mutex_unlock(&default_output_lock);
++    }
++    return NULL;
+ }
+ 
+ /* copied from kernelbase */

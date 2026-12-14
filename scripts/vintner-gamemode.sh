@@ -80,8 +80,8 @@ if [ -n "$ICON" ] && [ -f "$ICON" ]; then
     ICON_VALUE="$(stat -f '%m:%z' "$ICON" 2>/dev/null || true)"
 fi
 LOADER_VALUE="$(stat -f '%m:%z' "$LOADER" 2>/dev/null || true)"
-STAMP_VALUE="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' \
-    "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" \
+STAMP_VALUE="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "1" "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" \
     | shasum -a 256 | awk '{print $1}')"
 
 if [ -x "$MACOS/wine" ] && [ -f "$CONTENTS/Info.plist" ] \

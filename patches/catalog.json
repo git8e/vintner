@@ -90,6 +90,54 @@
       ]
     },
     {
+      "file": "base/0020-winemac-launch-bounce.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Publishes the per-game bundle Dock tile at game-process start and repeats the attention bounce until the first Wine window appears; applies after 0017.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner runtime per-game bundle launch bounce",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "pending-runtime-build"
+      ]
+    },
+    {
+      "file": "base/0021-winemac-ime-fallback.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Places the macOS IME candidate window at the focused Wine window when the application never reports a composition rectangle, instead of the screen origin.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner winemac IME candidate fallback",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "pending-runtime-build"
+      ]
+    },
+    {
+      "file": "base/0022-winecoreaudio-default-output-poll.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Polls the macOS default output device as a fallback for CoreAudio listener notifications and retargets running shared-mode streams after display reconnects.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner CoreAudio default-output poll fallback",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "pending-runtime-build"
+      ]
+    },
+    {
       "file": "dxmt/0001-fps-unlock.diff",
       "group": "dxmt",
       "program": null,
