@@ -340,6 +340,24 @@ jobs:
             CCACHE_DIR="$RUNNER_TEMP/ccache" /opt/local/bin/ccache -s || true
           fi
 
+      # Save the compile artifacts before packaging. A packaging-only failure
+      # (for example a malformed third-party archive) must not throw away a
+      # successful Wine build.
+      - name: Save wine stage cache early
+        if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/stage
+          key: ${{ steps.stage-cache.outputs.cache-primary-key }}
+
+      - name: Save ccache early
+        if: steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover' && steps.ccache-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
+
       - name: Package runtime
         if: steps.out-cache.outputs.cache-hit != 'true'
         env:
@@ -440,21 +458,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/out
           key: ${{ steps.out-cache.outputs.cache-primary-key }}
-
-      - name: Save wine stage cache
-        if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/stage
-          key: ${{ steps.stage-cache.outputs.cache-primary-key }}
-
-      - name: Save ccache
-        if: steps.verify.outcome == 'success' && steps.out-cache.outputs.cache-hit != 'true' && steps.stage-cache.outputs.cache-hit != 'true' && env.FLAVOR != 'crossover' && steps.ccache-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
       # Keep the MacPorts cache small and consistent: wine and the GStreamer
       # framework live outside /opt/local (the framework is copied into the

@@ -295,8 +295,12 @@ if [ "$DXMT_VERSION" != "none" ]; then
   fi
   rm -rf "$WORK/dxmt" && mkdir -p "$WORK/dxmt"
   tar -xf "$WORK/dxmt.tar.gz" -C "$WORK/dxmt"
-  SRC="$WORK/dxmt/v$DXMT_VERSION"
-  [ -d "$SRC" ] || SRC="$WORK/dxmt"
+  # Upstream DXMT tarballs unpack to vX.Y/ at the top level. Vintner's
+  # patched DXMT tarball keeps the same layout under an extra dxmt/
+  # directory. Accept both without coupling the runtime build to the
+  # producer's archive prefix.
+  SRC="$(find "$WORK/dxmt" -type d -name "v$DXMT_VERSION" -print -quit)"
+  [ -n "$SRC" ] || SRC="$WORK/dxmt"
   for dll in d3d10core.dll d3d11.dll dxgi.dll nvngx.dll winemetal.dll; do
     test -f "$SRC/x86_64-windows/$dll" || { echo "DXMT $dll missing" >&2; exit 1; }
     cp "$SRC/x86_64-windows/$dll" "$WINE/lib/wine/x86_64-windows/$dll"
