@@ -72,6 +72,14 @@ cp "$PATCH_ROOT/base/0017-winemac-native-app-icon.diff" \
   "$FILES_DIR/0903-winemac-native-app-icon.diff"
 cp "$PATCH_ROOT/base/0018-imm32-ime-caret-position.diff" \
   "$FILES_DIR/0904-imm32-ime-caret-position.diff"
+cp "$PATCH_ROOT/base/0021-winemac-ime-fallback.diff" \
+  "$FILES_DIR/0905-winemac-ime-fallback.diff"
+cp "$PATCH_ROOT/base/0020-winemac-launch-bounce.diff" \
+  "$FILES_DIR/0906-winemac-launch-bounce.diff"
+cp "$PATCH_ROOT/base/0022-winecoreaudio-default-output-poll.diff" \
+  "$FILES_DIR/0907-winecoreaudio-default-output-poll.diff"
+cp "$PATCH_ROOT/base/0023-loader-early-dock-tile.diff" \
+  "$FILES_DIR/0908-loader-early-dock-tile.diff"
 
 EXTRA_NAMES=""
 if [ -n "$PATCH_EXTRAS" ]; then
@@ -121,7 +129,11 @@ for line in lines:
         out.append(indent + "0901-winemetal-new-stub.diff \\")
         out.append(indent + "0902-winecoreaudio-follow-default-output.diff \\")
         out.append(indent + "0903-winemac-native-app-icon.diff \\")
-        out.append(indent + "0904-imm32-ime-caret-position.diff")
+        out.append(indent + "0904-imm32-ime-caret-position.diff \\")
+        out.append(indent + "0905-winemac-ime-fallback.diff \\")
+        out.append(indent + "0906-winemac-launch-bounce.diff \\")
+        out.append(indent + "0907-winecoreaudio-default-output-poll.diff \\")
+        out.append(indent + "0908-loader-early-dock-tile.diff")
         inserted = True
     else:
         out.append(line)
@@ -144,11 +156,11 @@ with open(path, encoding="utf-8") as fp:
     lines = fp.read().splitlines()
 
 index = next(
-    (i for i, line in enumerate(lines) if "0904-imm32-ime-caret-position.diff" in line),
+    (i for i, line in enumerate(lines) if "0908-loader-early-dock-tile.diff" in line),
     None,
 )
 if index is None:
-    sys.exit("0904 patch anchor not found")
+    sys.exit("0908 patch anchor not found")
 
 anchor = lines[index]
 indent = anchor[: len(anchor) - len(anchor.lstrip())]

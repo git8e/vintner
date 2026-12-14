@@ -110,11 +110,12 @@ patches target the WineHQ 11.23 source tree.
 | `0016-winecoreaudio-follow-default-output.diff` | Vintner; behavior-compatible with Whisky's opt-in audio-follow helper | Add a CoreAudio property listener that retargets active shared-mode render streams when the macOS default output changes |
 | `0017-winemac-native-app-icon.diff` | Vintner; behavior-compatible with Whisky's icon-template and launch helpers | Render Wine application icons as macOS squircles in the original `winemac.drv` icon path, and optionally publish/bounce the Dock tile before the first window |
 | `0018-imm32-ime-caret-position.diff` | Wine merge request [!12077](https://gitlab.winehq.org/wine/wine/-/merge_requests/12077) (Masahito Suzuki), backported to WineHQ 11.23; the `winex11` hunk is omitted | Tell `winemac` where the composition caret or IME UI window is, query `IMR_QUERYCHARPOSITION`, and fall back to the caret, so the macOS candidate window follows the text field instead of appearing at the screen's top-left |
-| `0020-winemac-launch-bounce.diff` | Vintner | Publish the per-game bundle Dock tile when the matching game process starts, and repeat the attention bounce until the first Wine window is visible. Applies after `0017`. |
+| `0020-winemac-launch-bounce.diff` | Vintner | Publish the per-game bundle Dock tile when the matching game process creates its Cocoa app, keep a critical attention bounce running until a visible Wine window appears, and bring that window forward. Applies after `0017` and `0021`. |
 | `0021-winemac-ime-fallback.diff` | Vintner | When an application never reports a composition rectangle, anchor the macOS candidate window to the focused Wine window instead of the screen origin. |
 | `0022-winecoreaudio-default-output-poll.diff` | Vintner | Poll the default output device as a fallback for CoreAudio listener notifications, so a display reconnect retargets running shared-mode streams even when the listener is missed. |
+| `0023-loader-early-dock-tile.diff` | Vintner | Turn the matching game process into a foreground application in the Wine loader, before `ntdll` and `winemac.drv` load, so the Dock tile appears at game-process start. |
 
-`0014`–`0022` are installed in sequence after `0900` so they cannot collide
+The base patches are installed in sequence after `0900` so they cannot collide
 with the numbered CrossOver patches already in the Gcenx Portfile. The `0014` port keeps
 the DXMT ABI sizes but uses Wine 11.23's `WineWindow`, `WineContentView`,
 `MTLDevice_id`, `WineMetalView` and `CAMetalLayer` types and a Wine 11.23
@@ -146,8 +147,14 @@ that use their own IME UI.
 `0020` owns the native game launch tile. The runtime creates one application
 bundle per game (name, icon, optional Game Mode category), and `winemac.drv`
 only promotes the process whose Windows image path matches
-`WHISKY_DOCK_GAME`. It bounces until `transformProcessToForeground:` runs for
-the first window. `0022` is a polling fallback for `0016`; it leaves an
+`WHISKY_DOCK_GAME`. It starts a critical attention bounce when the Cocoa app
+is available, stops it when a Wine window becomes visible, and activates the
+process at that point. `0023` makes the same process a foreground application
+in the Wine loader before `ntdll` or `winemac.drv` load, so the tile appears
+at game-process start rather than when the first window is created. The early
+loader writes the shared `WHISKY_DOCK_CLAIM` file and marks the process with
+`WHISKY_DOCK_EARLY_OWNER` so `0020` takes over the same tile without creating a
+second one. `0022` is a polling fallback for `0016`; it leaves an
 already-correct stream alone and exits with the Wine process.
 
 ## DXMT source patch

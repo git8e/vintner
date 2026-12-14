@@ -1,0 +1,101 @@
+# Publish the per-game bundle's Dock tile from the Wine loader before ntdll
+# and winemac.drv are loaded. The matching game process becomes a foreground
+# application immediately; winemac.drv later takes over the same NSApplication
+# and starts the attention bounce. Helper processes (start.exe, cmd, wineboot)
+# do not match and stay LSUIElement.
+--- a/loader/main.c
++++ b/loader/main.c
+@@ -25,6 +25,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <strings.h>
+ #include <sys/mman.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -190,6 +191,75 @@
+ }
+ 
+ 
++#ifdef __APPLE__
++typedef struct
++{
++    unsigned long highLongOfPSN;
++    unsigned long lowLongOfPSN;
++} vintner_process_serial;
++
++typedef int (*vintner_get_current_process)(vintner_process_serial *);
++typedef int (*vintner_transform_process)(vintner_process_serial *, int);
++
++static const char *vintner_basename( const char *path )
++{
++    const char *name = path;
++    const char *p;
++
++    if (!path) return NULL;
++    for (p = path; *p; p++)
++        if (*p == '/' || *p == '\\') name = p + 1;
++    return name;
++}
++
++/* The per-game bundle's loader runs before ntdll and before winemac.drv.  Make
++ * the process a foreground application as soon as the Windows image is known,
++ * so the Dock tile appears while the game is still loading.  Do not create an
++ * NSApplication here: winemac.drv owns the real WineApplication later. */
++static void early_game_dock_tile( char **argv )
++{
++    const char *game = getenv( "WHISKY_DOCK_GAME" );
++    const char *claim = getenv( "WHISKY_DOCK_CLAIM" );
++    const char *image;
++    void *framework;
++    vintner_get_current_process get_current;
++    vintner_transform_process transform;
++    vintner_process_serial psn;
++    int fd;
++
++    if (!game || !*game || !argv || !argv[1]) return;
++    image = vintner_basename( argv[1] );
++    if (!image || !*image || strcasecmp( image, vintner_basename( game ) )) return;
++
++    framework = dlopen( "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
++                        RTLD_LAZY );
++    if (!framework) return;
++    get_current = (vintner_get_current_process)dlsym( framework, "GetCurrentProcess" );
++    transform = (vintner_transform_process)dlsym( framework, "TransformProcessType" );
++    if (!get_current || !transform || get_current( &psn ))
++    {
++        dlclose( framework );
++        return;
++    }
++
++    if (claim && *claim)
++    {
++        fd = open( claim, O_CREAT | O_EXCL | O_WRONLY, 0600 );
++        if (fd < 0)
++        {
++            dlclose( framework );
++            return;
++        }
++        close( fd );
++        setenv( "WHISKY_DOCK_EARLY_OWNER", "1", 1 );
++    }
++
++    transform( &psn, 1 /* kProcessTransformToForegroundApplication */ );
++    dlclose( framework );
++}
++#endif
++
++
+ /**********************************************************************
+  *           main
+  */
+@@ -198,6 +268,9 @@
+     void *handle;
+ 
+     init_reserved_areas();
++#ifdef __APPLE__
++    early_game_dock_tile( argv );
++#endif
+ 
+     if ((handle = try_dlopen( get_self_exe() )) ||
+         (handle = try_dlopen( argv[0] )))

@@ -108,6 +108,10 @@ else
     || fail "winemac.so has no native Dock startup handling (0017 patch not applied?)"
   has_ansi_string "$MACDRV" "WHISKY_DOCK_CLAIM" \
     || fail "winemac.so has no native Dock claim handling (0017 patch not applied?)"
+  has_ansi_string "$MACDRV" "WHISKY_DOCK_GAME" \
+    || fail "winemac.so has no per-game Dock tile handling (0020 patch not applied?)"
+  has_ansi_string "$WINE/bin/wine" "WHISKY_DOCK_EARLY_OWNER" \
+    || fail "wine loader has no early Dock tile handling (0023 patch not applied?)"
   echo "ok: native audio-follow and Dock icon patches compiled in"
 fi
 

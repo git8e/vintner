@@ -93,7 +93,7 @@
       "file": "base/0020-winemac-launch-bounce.diff",
       "group": "base",
       "program": null,
-      "scope": "Publishes the per-game bundle Dock tile at game-process start and repeats the attention bounce until the first Wine window appears; applies after 0017.",
+      "scope": "Publishes and bounces the per-game bundle Dock tile when the matching game process starts and keeps it bouncing until a visible Wine window; applies after 0017 and 0021.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner runtime per-game bundle launch bounce",
@@ -129,6 +129,22 @@
       "source": {
         "project": "Vintner",
         "origin": "Vintner CoreAudio default-output poll fallback",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "pending-runtime-build"
+      ]
+    },
+    {
+      "file": "base/0023-loader-early-dock-tile.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Makes the matching per-game bundle process a foreground application in the Wine loader, before ntdll and winemac.drv load, so its Dock tile appears at game-process start.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner loader-level early Dock tile",
         "license": "LGPL-2.1-or-later"
       },
       "status": "active",

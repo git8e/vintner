@@ -157,10 +157,14 @@ if [ "$GAME_MODE" = "1" ]; then
     plutil -insert GCSupportsGameMode -bool true "$PLIST"
 fi
 
+printf '%s' "$STAMP_VALUE" > "$STAMP"
+
+# LaunchServices registration is not needed to start the process; the bundle's
+# Info.plist is read directly from the executable path.  Register in the
+# background so a busy LaunchServices database can never stall game startup.
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 if [ -x "$LSREGISTER" ]; then
-    "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
+    ("$LSREGISTER" -f "$APP" >/dev/null 2>&1 &) || true
 fi
 
-printf '%s' "$STAMP_VALUE" > "$STAMP"
 printf '%s\n' "$MACOS/wine"
