@@ -128,10 +128,9 @@ per-bottle setting, and older runtimes keep the injected AudioToolbox shim.
 
 `0017` replaces the launcher's `WhiskyIconTemplate.dylib` injection. The
 `winemac.drv` image path now templates the executable icon before it reaches
-`NSApplication`. When `WHISKY_DOCK_BOUNCE=1` is set, the process turns itself
-into a regular application and requests attention as soon as the icon is
-available; `WHISKY_DOCK_CLAIM` optionally names a file used with `O_EXCL` so
-only one process in a multi-process launch publishes the tile.
+`NSApplication`. The per-game bundle and the early Dock tile are described
+under `0020` and `0023`; `WHISKY_DOCK_CLAIM` optionally names a file used with
+`O_EXCL` so only one process in a multi-process launch publishes the tile.
 
 `0018` is a backport of Wine merge request !12077. Wine's `winemac` driver
 uses `ime_composition_rect` for `firstRectForCharacterRange:`, but that
