@@ -48,37 +48,39 @@
          if (!self.foregroundInitialized)
          {
              NSMenu* mainMenu;
-@@ -1074,22 +1084,63 @@
+@@ -1074,22 +1084,65 @@
          }
  
          self.applicationIcon = nsimage;
 +        if (self.launchBounceTimer)
 +            [NSApp setApplicationIconImage:self.applicationIcon];
          [self showLaunchDockIconIfNeeded];
-+    }
-+
+     }
+ 
 +    /* The runtime launches all Wine processes from one per-game bundle.  Only
 +     * the process whose Windows executable is the game may publish the Dock
 +     * tile; cmd.exe, wineboot and helper processes stay LSUIElement. */
 +    static BOOL launch_process_is_game(void)
 +    {
 +        const char *game = getenv("WHISKY_DOCK_GAME");
-+        WCHAR path[32768];
-+        DWORD length;
++        const UNICODE_STRING *image;
 +        NSString* executable;
 +        NSString* expected;
 +
 +        if (!game || !*game) return NO;
-+        length = GetModuleFileNameW(NULL, path, ARRAY_SIZE(path));
-+        if (!length) return NO;
++        if (!RtlGetCurrentPeb() || !RtlGetCurrentPeb()->ProcessParameters) return NO;
 +
-+        executable = [NSString stringWithCharacters:path length:length];
++        image = &RtlGetCurrentPeb()->ProcessParameters->ImagePathName;
++        if (!image->Buffer || image->Length < sizeof(WCHAR)) return NO;
++
++        executable = [NSString stringWithCharacters:image->Buffer
++                                             length:image->Length / sizeof(WCHAR)];
 +        executable = [[executable stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent];
 +        expected = [NSString stringWithUTF8String:game];
 +        expected = [[expected stringByReplacingOccurrencesOfString:@"\\" withString:@"/"] lastPathComponent];
 +        return [executable caseInsensitiveCompare:expected] == NSOrderedSame;
-     }
- 
++    }
++
 +    static void launch_set_bundle_icon(void)
 +    {
 +        NSString* iconFile = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleIconFile"];
@@ -118,7 +120,7 @@
  
          if (claim && *claim)
          {
-@@ -1098,14 +1149,47 @@
+@@ -1098,14 +1151,47 @@
              close(fd);
          }
  
@@ -136,8 +138,8 @@
 +                                                                 selector:@selector(bounceLaunchDockIcon:)
 +                                                                 userInfo:nil
 +                                                                  repeats:YES] retain];
-+    }
-+
+     }
+ 
 +    - (void) bounceLaunchDockIcon:(NSTimer*)timer
 +    {
 +        if ([NSApp isActive]) return;
@@ -160,8 +162,8 @@
 +            [NSApp cancelUserAttentionRequest:self.launchAttentionRequest];
 +            self.launchAttentionRequest = 0;
 +        }
-     }
- 
++    }
++
 +    - (void) showLaunchDockIconIfNeeded
 +    {
 +        [self startLaunchDockBounceIfNeeded];
@@ -170,7 +172,7 @@
      - (void) handleCommandTab
      {
          if ([NSApp isActive])
-@@ -2210,6 +2294,7 @@
+@@ -2210,6 +2296,7 @@
      - (void)applicationDidFinishLaunching:(NSNotification *)notification
      {
          CGDisplayRegisterReconfigurationCallback(DisplayReconfigCallback, NULL);

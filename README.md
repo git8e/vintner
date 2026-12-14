@@ -21,6 +21,7 @@ Inside the archive:
 ```
 wine/
 |-- bin/wine, bin/wineserver, bin/winecfg ...   (real executables)
+|-- bin/vintner-gamemode                         # per-game bundle helper
 |-- lib/wine/x86_64-unix/                       # ntdll.so, winemac.so, ...
 |-- lib/wine/x86_64-windows/                    # builtin DLLs + DXMT's d3d11/dxgi/winemetal
 |-- lib/*.dylib                                 # @rpath, no MacPorts needed
@@ -42,15 +43,17 @@ tar -xf wine-*.tar.xz
 WINEPREFIX=$HOME/.wine-test ./wine/bin/wine --version
 ```
 
-The base build is Wine plus the Gcenx recipe and the four base patches (DXMT
-exports, native audio-follow, and native Dock icon/startup handling). It
-contains no anti-cheat, msync or game-specific patches, but it is not an
+The base build is Wine plus the Gcenx recipe and the base patches (DXMT
+exports, native audio-follow, IME caret handling, native Dock icon/startup
+handling, per-game bundle launch bounce, and a default-output poll fallback).
+It contains no anti-cheat, msync or game-specific patches, but it is not an
 unmodified upstream build: the recipe and those base patches are required for
-the runtime. The published `r3` runtime includes the native audio-follow and
-Dock icon/startup handling; `r2` remains published as a fallback without those
-patches. Full output-device switching and visual Dock behavior still need
-manual verification in a launcher before becoming the default. The `extras`
-input adds optional groups:
+the runtime. The published `r7` runtime includes all of them; `r6` remains
+available for bottles that already use it. The retired `r2`/`r3` entries are no
+longer part of the download catalog. The per-game bundle is created at launch
+by `bin/vintner-gamemode` and is used for the Dock name/icon and for Game Mode;
+old runtimes keep the launch-beacon path. The `extras` input adds optional
+groups:
 
 - `anticheat`: the general KMDF driver stack (`wdfldr.sys`, `wdf01000.sys`,
   `wpprecorder.sys`), the `RtlWalkFrameChain` guard and the Rosetta
@@ -153,6 +156,7 @@ fields:
   "patchProfile": "base",
   "nativeAudioFollow": true,
   "nativeDockIcon": true,
+  "nativeGameMode": true,
   "archive": { "winePathInArchive": "wine" },
   "recommended": true
 }
@@ -163,8 +167,10 @@ inside the archive instead of injecting its own. The base entry is marked
 `recommended: true`; group builds keep the same shape but are `recommended:
 false`. `patchProfile` is the comma-separated group list, `track` is for example
 `vintner-devel-anticheat`, and the groups appear in the tag.
-`nativeAudioFollow` / `nativeDockIcon` tell the launcher to skip its audio
-dylib and launch beacon; older runtimes omit them or set them to `false`.
+`nativeAudioFollow`, `nativeDockIcon` and `nativeGameMode` tell the launcher
+which runtime-owned paths are available. Older runtimes omit the new fields or
+set them to `false`, and keep the audio dylib, launch beacon and old Dock
+handling.
 
 GitHub redirects `github.com/.../releases/download/...` to
 `release-assets.githubusercontent.com`. A client that validates only the
