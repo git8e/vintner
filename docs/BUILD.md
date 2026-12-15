@@ -57,7 +57,8 @@ CodeWeavers 26.3.0's Wine 11.0 tree neither exports `macdrv_functions` nor has
 Two further base patches provide the native macOS integration:
 
 - `patches/base/0016-winecoreaudio-follow-default-output.diff` retargets active
-  shared-mode CoreAudio render streams when the default output changes.
+  shared-mode CoreAudio render streams when the default output changes (always
+  on, no environment flag); `0022` adds its poll fallback.
 - `patches/base/0017-winemac-native-app-icon.diff` templates application icons
   in `winemac.drv` and can publish/bounce the Dock tile before the first window.
 - `patches/base/0018-imm32-ime-caret-position.diff` backports Wine merge

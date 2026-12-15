@@ -1,10 +1,11 @@
 # When an application never reports an IME composition rectangle, place the
-# macOS candidate window at the focused Wine window instead of the screen
-# origin. Some games leave Wine's default CGRect empty, which made the
-# candidate window appear at the top-left of the display.
+# macOS candidate window near the bottom center of the focused Wine window
+# (about 5/6 of the way down) instead of the window center or the screen origin.
+# Some games leave Wine's default CGRect empty, which made the candidate window
+# appear at a fixed, unhelpful location.
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
-@@ -796,6 +796,18 @@
+@@ -796,9 +796,35 @@
          NSRect ret;
  
          pthread_mutex_lock(&ime_composition_rect_mutex);
@@ -12,14 +13,31 @@
 +        {
 +            NSWindow* window = [self window];
 +            NSRect frame = window ? [window frame] : NSZeroRect;
++            static BOOL warned_empty_rect;
 +            pthread_mutex_unlock(&ime_composition_rect_mutex);
 +            if (NSIsEmptyRect(frame))
 +            {
 +                NSPoint mouse = [NSEvent mouseLocation];
++                TRACE("firstRectForCharacterRange: empty IME rect and window frame; using mouse %.1f,%.1f\n",
++                      mouse.x, mouse.y);
 +                return NSMakeRect(mouse.x, mouse.y, 1, 1);
 +            }
-+            return NSMakeRect(NSMidX(frame), NSMidY(frame), 1, 1);
++            if (!warned_empty_rect)
++            {
++                warned_empty_rect = YES;
++                WARN("firstRectForCharacterRange: empty IME composition rect for window %p; using bottom-center fallback %s\n",
++                     self, [NSStringFromRect(frame) UTF8String]);
++            }
++            /* Cocoa screen coordinates have their origin at the bottom-left.
++             * The game never reports a composition rect, so put the candidate
++             * window near the bottom center: horizontally centered and about
++             * 5/6 of the way down the window (y = minY + height / 6). */
++            return NSMakeRect(NSMidX(frame), NSMinY(frame) + NSHeight(frame) / 6.0, 1, 1);
 +        }
          ret = NSRectFromCGRect(cgrect_mac_from_win(ime_composition_rect));
          pthread_mutex_unlock(&ime_composition_rect_mutex);
  
++        TRACE("firstRectForCharacterRange: IME composition rect %s\n", [NSStringFromRect(ret) UTF8String]);
+         [[WineApplicationController sharedController] flipRect:&ret];
+         return ret;
+     }

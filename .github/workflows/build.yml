@@ -394,8 +394,8 @@ jobs:
             echo
             echo "- DXMT patches: \`0014-winemac-DXMT-export\`, \`0015-winemetal-new-stub\`"
             if [ "${FLAVOR:-devel}" != "crossover" ]; then
-              echo "- Native audio-follow and Dock icon patches: \`0016-winecoreaudio-follow-default-output\`, \`0017-winemac-native-app-icon\`"
-              echo "- Per-game launch Dock tile, IME fallback, and CoreAudio poll patches: \`0020-winemac-launch-bounce\`, \`0021-winemac-ime-fallback\`, \`0022-winecoreaudio-default-output-poll\`, \`0023-loader-early-dock-tile\`"
+              echo "- Always-on native audio-follow and Dock icon patches: \`0016-winecoreaudio-follow-default-output\`, \`0017-winemac-native-app-icon\`"
+              echo "- Per-game one-tile launch bounce (0.9 s cadence, no forced activation), bottom-center IME fallback, and CoreAudio poll patches: \`0020-winemac-launch-bounce\`, \`0021-winemac-ime-fallback\`, \`0022-winecoreaudio-default-output-poll\`, \`0023-loader-early-dock-tile\`"
               echo "- macOS IME candidate placement: \`0018-imm32-ime-caret-position\` (Wine MR !12077 backport)"
             fi
             if [ "${GSTREAMER:-false}" = "true" ]; then

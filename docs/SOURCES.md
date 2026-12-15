@@ -52,8 +52,8 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
 - `0015-winemetal-new-stub.diff` — from `riverfog7`, with the `configure` hunk
   regenerated for Wine 11.23.
 - `0016-winecoreaudio-follow-default-output.diff` — Vintner implementation of
-  default-output following inside `winecoreaudio.drv`; behavior-compatible with
-  Whisky's opt-in helper without injecting the helper dylib.
+  always-on default-output following inside `winecoreaudio.drv`; no environment
+  flag or injected helper dylib. `0022` adds its polling fallback.
 - `0017-winemac-native-app-icon.diff` — Vintner implementation of the macOS
   icon treatment and early Dock publish inside `winemac.drv`; no helper dylib
   is linked or bundled.
@@ -63,7 +63,8 @@ clear, is recorded in `ARCHIVE.md` instead of being silently dropped.
   unchanged apart from the 11.23 context. It gives `winemac` the composition
   caret, the `IMR_QUERYCHARPOSITION` answer, or the built-in IME UI window
   rectangle so the macOS candidate window does not fall back to the screen's
-  top-left.
+  top-left. `0021` supplies the bottom-center (~5/6 height) fallback when no
+  composition rectangle is reported.
 
 ### DXMT layer
 

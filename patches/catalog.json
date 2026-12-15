@@ -44,7 +44,7 @@
       "file": "base/0016-winecoreaudio-follow-default-output.diff",
       "group": "base",
       "program": null,
-      "scope": "Retargets running shared-mode render streams when the macOS default output device changes; WHISKY_AUDIO_FOLLOW=0 disables it.",
+      "scope": "Always follows the macOS default output device for active shared-mode render streams; no setting, environment variable, or injected helper is required.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner CoreAudio default-device follower; behavior-compatible with Whisky audio-follow",
@@ -93,7 +93,7 @@
       "file": "base/0020-winemac-launch-bounce.diff",
       "group": "base",
       "program": null,
-      "scope": "Publishes and bounces the per-game bundle Dock tile when the matching game process starts and keeps it bouncing until a visible Wine window; applies after 0017 and 0021.",
+      "scope": "Publishes the per-game bundle Dock tile when the matching game process starts, re-requests the critical attention bounce every 0.9 s until a real Wine window is visible, and never forces foreground activation; applies after 0017 and 0021.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner runtime per-game bundle launch bounce",
@@ -109,7 +109,7 @@
       "file": "base/0021-winemac-ime-fallback.diff",
       "group": "base",
       "program": null,
-      "scope": "Places the macOS IME candidate window at the focused Wine window when the application never reports a composition rectangle, instead of the screen origin.",
+      "scope": "Places the macOS IME candidate window near the bottom center of the focused Wine window (about 5/6 of the way down) when the application never reports a composition rectangle, instead of the screen origin.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner winemac IME candidate fallback",
@@ -125,7 +125,7 @@
       "file": "base/0022-winecoreaudio-default-output-poll.diff",
       "group": "base",
       "program": null,
-      "scope": "Polls the macOS default output device as a fallback for CoreAudio listener notifications and retargets running shared-mode streams after display reconnects.",
+      "scope": "Polls the macOS default output device as a fallback for CoreAudio listener notifications and retargets running shared-mode streams after display reconnects; enabled together with the always-on 0016 follower.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner CoreAudio default-output poll fallback",

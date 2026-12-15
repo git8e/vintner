@@ -1,6 +1,7 @@
 # Follow the macOS default output device for running shared-mode render streams.
-# The launcher enables this with WHISKY_AUDIO_FOLLOW=1; WHISKY_AUDIO_FOLLOW=0
-# keeps the previous behaviour without an injected AudioToolbox shim.
+# This is always on; no environment variable or injected AudioToolbox shim is
+# required. Every active shared-mode render stream is retargeted when the
+# default output changes.
 --- a/dlls/winecoreaudio.drv/coreaudio.c
 +++ b/dlls/winecoreaudio.drv/coreaudio.c
 @@ -41,6 +41,7 @@
@@ -19,24 +20,19 @@
  };
  
  static ULONG_PTR zero_bits = 0;
-@@ -129,6 +131,114 @@
+@@ -127,8 +129,105 @@
+ static struct coreaudio_stream *handle_get_stream(stream_handle h)
+ {
      return (struct coreaudio_stream *)(UINT_PTR)h;
- }
- 
++}
++
 +static pthread_mutex_t default_output_lock = PTHREAD_MUTEX_INITIALIZER;
 +static pthread_once_t default_output_once = PTHREAD_ONCE_INIT;
 +static struct coreaudio_stream *default_output_streams;
 +
-+static BOOL follow_default_output(void)
-+{
-+    const char *value = getenv("WHISKY_AUDIO_FOLLOW");
-+
-+    return !value || strcmp(value, "0");
-+}
-+
 +/* Move a running output unit to another device without rebuilding its format.
-+ * The launcher enables this path only when the user asked for audio to follow
-+ * the macOS default output; every failure leaves the unit on its old device. */
++ * Every active shared-mode render stream follows the macOS default output
++ * automatically; every failure leaves the unit on its old device. */
 +static OSStatus retarget_stream(struct coreaudio_stream *stream, AudioDeviceID device)
 +{
 +    AudioDeviceID old_device = stream->dev_id;
@@ -91,8 +87,6 @@
 +    (void)addresses;
 +    (void)client;
 +
-+    if (!follow_default_output()) return noErr;
-+
 +    addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
 +    addr.mScope = kAudioObjectPropertyScopeGlobal;
 +    addr.mElement = kAudioObjectPropertyElementMain;
@@ -113,14 +107,12 @@
 +    }
 +    pthread_mutex_unlock(&default_output_lock);
 +    return noErr;
-+}
-+
+ }
+ 
 +static void default_output_init(void)
 +{
 +    AudioObjectPropertyAddress addr;
 +    OSStatus sc;
-+
-+    if (!follow_default_output()) return;
 +
 +    addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
 +    addr.mScope = kAudioObjectPropertyScopeGlobal;
@@ -134,7 +126,7 @@
  /* copied from kernelbase */
  static int muldiv( int a, int b, int c )
  {
-@@ -1352,6 +1462,12 @@
+@@ -1352,6 +1451,12 @@
          free(stream->fmt);
          free(stream);
      } else {
@@ -147,7 +139,7 @@
          *params->channel_count = params->fmt->nChannels;
          *params->stream = (stream_handle)(UINT_PTR)stream;
      }
-@@ -1363,8 +1479,15 @@
+@@ -1363,8 +1468,15 @@
  {
      struct release_stream_params *params = args;
      struct coreaudio_stream *stream = handle_get_stream(params->stream);

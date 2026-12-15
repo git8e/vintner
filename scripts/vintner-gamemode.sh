@@ -12,6 +12,8 @@
 #
 # Prints the bundle loader path on stdout.  The bundle is cached and rebuilt
 # when the runtime loader, the name, the icon or the Game Mode flag changes.
+# Bundles live at GameMode/<key>/<name>.app so the .app filename (and therefore
+# the Dock label) contains only the game name, never the stable key.
 set -euo pipefail
 
 ROOT=""
@@ -36,6 +38,8 @@ done
 if [ -z "$ROOT" ]; then
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+    ROOT="$(cd "$ROOT" && pwd)"
 fi
 
 UNIX_DIR="$ROOT/lib/wine/x86_64-unix"
@@ -57,31 +61,81 @@ if [ -z "$KEY" ]; then
 fi
 [ -n "$KEY" ] || { echo "vintner-gamemode: empty bundle key" >&2; exit 1; }
 
-# The .app folder is user-visible in Finder but not in the Dock.  Keep the
-# real display name in Info.plist; only remove path separators here.
-SAFE_NAME="$(printf '%s' "$NAME" | tr '/:\\' '---' | tr -d '\r\n')"
-[ -n "$SAFE_NAME" ] || SAFE_NAME="Wine Game"
+# Keep the key path-safe and lowercase.  Fall back to a digest if a caller
+# supplies something that cannot be used as a component or bundle id.
+SAFE_KEY="$(printf '%s' "$KEY" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-')"
+if [ -z "$SAFE_KEY" ] || [ "$SAFE_KEY" = "." ] || [ "$SAFE_KEY" = ".." ]; then
+    SAFE_KEY="$(printf '%s\n%s\n' "$KEY" "$EXE" | shasum -a 256 | awk '{print $1}' | cut -c1-16)"
+fi
 
-GAME_DIR="$ROOT/GameMode"
-APP="$GAME_DIR/$SAFE_NAME-$KEY.app"
-CONTENTS="$APP/Contents"
-MACOS="$CONTENTS/MacOS"
-RESOURCES="$CONTENTS/Resources"
-STAMP_DIR="$GAME_DIR/.stamps"
-STAMP="$STAMP_DIR/$KEY"
+# The .app folder is user-visible in Finder but not in the Dock.  Keep the
+# real display name in Info.plist; only remove path separators and control
+# characters, and avoid hidden/dot directory names.
+SAFE_NAME="$(printf '%s' "$NAME" | tr '/:\\' '---' | tr -d '\r\n')"
+SAFE_NAME="$(printf '%s' "$SAFE_NAME" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+while [ "${SAFE_NAME#.}" != "$SAFE_NAME" ]; do
+    SAFE_NAME="${SAFE_NAME#.}"
+done
+[ -n "$SAFE_NAME" ] || SAFE_NAME="Wine Game"
 
 if [ "$GAME_MODE" != "0" ] && [ "$GAME_MODE" != "1" ]; then
     echo "vintner-gamemode: --game-mode must be 0 or 1" >&2
     exit 2
 fi
 
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+unregister_bundle() {
+    local bundle="$1"
+    if [ -x "$LSREGISTER" ]; then
+        "$LSREGISTER" -u "$bundle" >/dev/null 2>&1 || true
+    fi
+}
+
+remove_bundle() {
+    local bundle="$1"
+    [ -e "$bundle" ] || [ -L "$bundle" ] || return 0
+    unregister_bundle "$bundle"
+    rm -rf "$bundle"
+}
+
+GAME_DIR="$ROOT/GameMode"
+KEY_DIR="$GAME_DIR/$SAFE_KEY"
+APP="$KEY_DIR/$SAFE_NAME.app"
+CONTENTS="$APP/Contents"
+MACOS="$CONTENTS/MacOS"
+RESOURCES="$CONTENTS/Resources"
+STAMP="$KEY_DIR/.stamp"
+
+# LaunchServices can keep stale records for removed bundles, and duplicate
+# records make the Dock pick an old name or icon.  Unregister and remove stale
+# bundles before reusing the key directory.
+mkdir -p "$KEY_DIR"
+shopt -s nullglob
+for old in "$GAME_DIR"/*"-$SAFE_KEY.app"; do
+    remove_bundle "$old"
+done
+for old in "$KEY_DIR"/*.app; do
+    if [ "$old" != "$APP" ]; then
+        remove_bundle "$old"
+    fi
+done
+# Remove the legacy flat-layout stamp as well.
+rm -f "$GAME_DIR/.stamps/$SAFE_KEY"
+rmdir "$GAME_DIR/.stamps" 2>/dev/null || true
+
 ICON_VALUE=""
 if [ -n "$ICON" ] && [ -f "$ICON" ]; then
     ICON_VALUE="$(stat -f '%m:%z' "$ICON" 2>/dev/null || true)"
 fi
 LOADER_VALUE="$(stat -f '%m:%z' "$LOADER" 2>/dev/null || true)"
-STAMP_VALUE="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-    "1" "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" \
+# Include the runtime root in the bundle id so that copies of the runtime
+# (for example backup copies of the Wine installation) never share a
+# LaunchServices bundle id with the active runtime.
+ROOT_ID="$(printf '%s' "$ROOT" | shasum -a 256 | awk '{print $1}' | cut -c1-16)"
+BUNDLE_ID="com.github.git8e.whisky-yaagl.gamemode.$SAFE_KEY.$ROOT_ID"
+STAMP_VALUE="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "2" "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" "$BUNDLE_ID" "$ROOT" \
     | shasum -a 256 | awk '{print $1}')"
 
 if [ -x "$MACOS/wine" ] && [ -f "$CONTENTS/Info.plist" ] \
@@ -90,8 +144,8 @@ if [ -x "$MACOS/wine" ] && [ -f "$CONTENTS/Info.plist" ] \
     exit 0
 fi
 
-rm -rf "$APP"
-mkdir -p "$MACOS" "$RESOURCES" "$STAMP_DIR"
+remove_bundle "$APP"
+mkdir -p "$MACOS" "$RESOURCES"
 
 # Wine's unix loader resolves the unix modules next to itself and PE builtins
 # through the real runtime lib tree.  Hard links keep the executable path
@@ -137,7 +191,7 @@ PLIST="$CONTENTS/Info.plist"
 plutil -create xml1 "$PLIST"
 plutil -insert CFBundleName -string "$NAME" "$PLIST"
 plutil -insert CFBundleDisplayName -string "$NAME" "$PLIST"
-plutil -insert CFBundleIdentifier -string "com.github.git8e.whisky-yaagl.gamemode.$KEY" "$PLIST"
+plutil -insert CFBundleIdentifier -string "$BUNDLE_ID" "$PLIST"
 plutil -insert CFBundleExecutable -string "wine" "$PLIST"
 plutil -insert CFBundlePackageType -string "APPL" "$PLIST"
 plutil -insert CFBundleVersion -string "1" "$PLIST"
@@ -157,14 +211,17 @@ if [ "$GAME_MODE" = "1" ]; then
     plutil -insert GCSupportsGameMode -bool true "$PLIST"
 fi
 
-printf '%s' "$STAMP_VALUE" > "$STAMP"
-
-# LaunchServices registration is not needed to start the process; the bundle's
-# Info.plist is read directly from the executable path.  Register in the
-# background so a busy LaunchServices database can never stall game startup.
-LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+# Register before returning the loader path.  The Wine loader publishes the
+# Dock tile as soon as the game process starts, and LaunchServices must already
+# know the bundle at that point or the Dock falls back to a delayed or generic
+# tile.  Only cache the bundle after the registration attempt so a failure is
+# retried on the next launch instead of being hidden by the stamp.
+LS_REGISTERED=1
 if [ -x "$LSREGISTER" ]; then
-    ("$LSREGISTER" -f "$APP" >/dev/null 2>&1 &) || true
+    "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || LS_REGISTERED=0
+fi
+if [ "$LS_REGISTERED" = "1" ]; then
+    printf '%s' "$STAMP_VALUE" > "$STAMP"
 fi
 
 printf '%s\n' "$MACOS/wine"

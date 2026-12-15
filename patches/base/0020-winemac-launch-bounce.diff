@@ -1,7 +1,9 @@
 # Publish the per-game bundle's Dock tile as soon as the Cocoa app exists and
-# keep bouncing until a Wine window is actually visible. Only the process whose
-# Windows executable matches WHISKY_DOCK_GAME claims the tile; the claim file
-# keeps multi-process launches to one tile. Applies after 0017 and 0021.
+# keep bouncing it at the old 0.9 second cadence until a real Wine window is
+# visible. Only the process whose Windows executable matches WHISKY_DOCK_GAME
+# claims the tile; the claim file keeps multi-process launches to one tile.
+# Forced foreground activation is deliberately not used here. Applies after
+# 0017 and 0021.
 --- a/dlls/winemac.drv/cocoa_app.h
 +++ b/dlls/winemac.drv/cocoa_app.h
 @@ -107,6 +107,8 @@
@@ -9,13 +11,13 @@
      - (void) transformProcessToForeground:(BOOL)activateIfTransformed;
      - (void) tryToActivateIgnoringOtherApps:(BOOL)ignore;
 +    - (void) startLaunchDockBounceIfNeeded;
-+    - (void) wineWindowDidBecomeVisible:(BOOL)activate;
++    - (void) wineWindowDidBecomeVisible;
  
      - (BOOL) registerEventQueue:(WineEventQueue*)queue;
      - (void) unregisterEventQueue:(WineEventQueue*)queue;
 --- a/dlls/winemac.drv/cocoa_app.m
 +++ b/dlls/winemac.drv/cocoa_app.m
-@@ -109,12 +109,17 @@
+@@ -109,12 +109,18 @@
  @property (retain, nonatomic) NSCursor* cursor;
  @property (retain, nonatomic) NSImage* applicationIcon;
  @property (nonatomic) BOOL foregroundInitialized;
@@ -30,10 +32,11 @@
 +    - (void) startLaunchDockBounceIfNeeded;
 +    - (void) bounceLaunchDockIcon:(NSTimer*)timer;
 +    - (void) stopLaunchDockBounce;
++    - (BOOL) isAnyLaunchWindowVisible;
  
      static void PerformRequest(void *info);
  
-@@ -126,6 +131,7 @@
+@@ -126,6 +132,7 @@
      @synthesize keyboardType, lastFlagsChanged;
      @synthesize applicationIcon;
      @synthesize foregroundInitialized;
@@ -41,7 +44,7 @@
      @synthesize cursorFrames, cursorTimer, cursor;
      @synthesize mouseCaptureWindow;
      @synthesize lastSetCursorPositionTime;
-@@ -211,6 +217,8 @@
+@@ -211,6 +218,8 @@
          [cursor release];
          [screenFrameCGRects release];
          [applicationIcon release];
@@ -50,7 +53,7 @@
          [clipCursorHandler release];
          [cursorTimer release];
          [cursorFrames release];
-@@ -1074,36 +1082,129 @@
+@@ -1074,38 +1083,155 @@
          }
  
          self.applicationIcon = nsimage;
@@ -99,15 +102,34 @@
 +        if (icon) [NSApp setApplicationIconImage:icon];
 +    }
 +
++    /* A real game window is a visible normal Wine window with visible content
++     * and at least 120x90 points.  Helper, splash, and transparent windows do
++     * not stop the launch bounce. */
++    - (BOOL) isAnyLaunchWindowVisible
++    {
++        NSWindow* window;
++
++        for (window in [NSApp windows])
++        {
++            NSRect frame;
++
++            if (![window isKindOfClass:[WineWindow class]]) continue;
++            if (![window isVisible] || [window isMiniaturized]) continue;
++            if (![(WineWindow*)window presentsVisibleContent]) continue;
++            frame = [window frame];
++            if (NSWidth(frame) >= 120.0 && NSHeight(frame) >= 90.0) return YES;
++        }
++        return NO;
++    }
++
      /* Wine normally turns itself into a regular application only when the
       * first window is created.  A game can spend a long time loading before
 -     * that happens, so the launcher asks us to publish the Dock tile (and
 -     * bounce it once) as soon as the process has an application icon.  The
--     * optional claim file keeps multi-process launches to a single tile. */
--    - (void) showLaunchDockIconIfNeeded
 +     * that happens, so publish the bundle's tile as soon as the Cocoa app
-+     * exists and keep asking for attention until a Wine window is visible.
-+     * The optional claim file keeps multi-process launches to a single tile. */
++     * exists and keep bouncing it until a real Wine window is visible.  The
+      * optional claim file keeps multi-process launches to a single tile. */
+-    - (void) showLaunchDockIconIfNeeded
 +    - (void) startLaunchDockBounceIfNeeded
      {
 -        static BOOL shown;
@@ -117,7 +139,8 @@
          int fd;
  
 -        if (shown || !enabled || !*enabled || !strcmp(enabled, "0")) return;
-+        if (started || [self isAnyWineWindowVisible] || !enabled || !*enabled || !strcmp(enabled, "0")) return;
++        if (started || [self isAnyLaunchWindowVisible]) return;
++        if (!enabled || !*enabled || !strcmp(enabled, "0")) return;
 +        if (!launch_process_is_game()) return;
  
 -        if (claim && *claim)
@@ -135,26 +158,35 @@
          [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 -        if (self.applicationIcon)
 -            [NSApp setApplicationIconImage:self.applicationIcon];
-+        launch_set_bundle_icon();
-         if (![NSApp isActive])
+-        if (![NSApp isActive])
 -            [NSApp requestUserAttention:NSInformationalRequest];
-+            self.launchAttentionRequest = [NSApp requestUserAttention:NSCriticalRequest];
-+        self.launchBounceTimer = [[NSTimer scheduledTimerWithTimeInterval:1.0
-+                                                                   target:self
-+                                                                 selector:@selector(bounceLaunchDockIcon:)
-+                                                                 userInfo:nil
-+                                                                  repeats:YES] retain];
-+    }
-+
++        launch_set_bundle_icon();
++        self.launchAttentionRequest = [NSApp requestUserAttention:NSCriticalRequest];
++        /* Match the old BounceWatcher cadence: cancel and re-request attention
++         * every 0.9 seconds so the Dock keeps visibly bouncing until the game
++         * window is actually on screen. */
++        self.launchBounceTimer = [NSTimer timerWithTimeInterval:0.9
++                                                         target:self
++                                                       selector:@selector(bounceLaunchDockIcon:)
++                                                       userInfo:nil
++                                                        repeats:YES];
++        [[NSRunLoop mainRunLoop] addTimer:self.launchBounceTimer forMode:NSRunLoopCommonModes];
+     }
+ 
 +    - (void) bounceLaunchDockIcon:(NSTimer*)timer
 +    {
-+        if ([NSApp isActive]) return;
++        if ([self isAnyLaunchWindowVisible])
++        {
++            [self stopLaunchDockBounce];
++            return;
++        }
 +
-+        /* NSCriticalRequest keeps bouncing until the app is activated.  Do not
-+         * cancel and re-request it every second: the Dock coalesces those
-+         * requests and the tile appears to bounce only once. */
-+        if (!self.launchAttentionRequest)
-+            self.launchAttentionRequest = [NSApp requestUserAttention:NSCriticalRequest];
++        if (self.launchAttentionRequest)
++        {
++            [NSApp cancelUserAttentionRequest:self.launchAttentionRequest];
++            self.launchAttentionRequest = 0;
++        }
++        self.launchAttentionRequest = [NSApp requestUserAttention:NSCriticalRequest];
 +    }
 +
 +    - (void) stopLaunchDockBounce
@@ -162,7 +194,6 @@
 +        if (self.launchBounceTimer)
 +        {
 +            [self.launchBounceTimer invalidate];
-+            [self.launchBounceTimer release];
 +            self.launchBounceTimer = nil;
 +        }
 +        if (self.launchAttentionRequest)
@@ -172,26 +203,24 @@
 +        }
 +    }
 +
-+    - (void) wineWindowDidBecomeVisible:(BOOL)activate
++    - (void) wineWindowDidBecomeVisible
 +    {
-+        BOOL wasLaunching = self.launchBounceTimer != nil;
-+
-+        [self stopLaunchDockBounce];
-+
-+        /* A game often creates helper or splash windows before the real one.
-+         * Once a window is actually on screen, bring the process forward even
-+         * if Wine thinks the window should not activate the application. */
-+        if (wasLaunching || (activate && getenv("WHISKY_DOCK_BOUNCE")))
-+            [NSApp activateIgnoringOtherApps:YES];
++        /* Only stop for a real game window; helper and splash windows may
++         * become visible first.  Never force activation here: macOS should
++         * bring the app forward normally when the real window is shown. */
++        if ([self isAnyLaunchWindowVisible])
++            [self stopLaunchDockBounce];
 +    }
 +
 +    - (void) showLaunchDockIconIfNeeded
 +    {
 +        [self startLaunchDockBounceIfNeeded];
-     }
- 
++    }
++
      - (void) handleCommandTab
-@@ -2205,11 +2306,17 @@
+     {
+         if ([NSApp isActive])
+@@ -2205,11 +2331,17 @@
          OnMainThreadAsync(^{
              [WineApplicationController.sharedController cgDisplay:display wasReconfiguredWithFlags:flags];
          });
@@ -211,12 +240,12 @@
      - (void)applicationDidBecomeActive:(NSNotification *)notification
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
-@@ -1679,6 +1679,9 @@
+@@ -1693,6 +1693,9 @@
              }
              pendingOrderOut = FALSE;
  
 +            if ([self isVisible])
-+                [controller wineWindowDidBecomeVisible:activate];
++                [controller wineWindowDidBecomeVisible];
 +
              if ([self becameEligibleParentOrChild])
                  needAdjustWindowLevels = TRUE;

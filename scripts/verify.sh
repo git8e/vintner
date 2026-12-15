@@ -71,6 +71,7 @@ PY
 
 echo "== layout"
 [ -x "$WINE/bin/wine" ] || fail "bin/wine missing"
+[ -x "$WINE/bin/vintner-gamemode" ] || fail "bin/vintner-gamemode missing"
 [ -f "$WINE/bin/wineserver" ] || fail "bin/wineserver missing"
 [ -d "$WINE/lib/wine/x86_64-unix" ] || fail "lib/wine/x86_64-unix missing"
 [ -d "$WINE/lib/wine/x86_64-windows" ] || fail "lib/wine/x86_64-windows missing"
@@ -102,7 +103,7 @@ if [ "${FLAVOR:-devel}" = "crossover" ]; then
 else
   COREAUDIO="$WINE/lib/wine/x86_64-unix/winecoreaudio.so"
   [ -f "$COREAUDIO" ] || fail "winecoreaudio.so missing (0016 patch cannot be present)"
-  has_ansi_string "$COREAUDIO" "WHISKY_AUDIO_FOLLOW" \
+  has_ansi_string "$COREAUDIO" "failed to retarget stream" \
     || fail "winecoreaudio.so has no default-output follower (0016 patch not applied?)"
   has_ansi_string "$MACDRV" "WHISKY_DOCK_BOUNCE" \
     || fail "winemac.so has no native Dock startup handling (0017 patch not applied?)"
