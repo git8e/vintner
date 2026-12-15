@@ -141,7 +141,7 @@
       "file": "base/0023-loader-early-dock-tile.diff",
       "group": "base",
       "program": null,
-      "scope": "Makes the matching per-game bundle process a foreground application in the Wine loader, before ntdll and winemac.drv load, so its Dock tile appears at game-process start.",
+      "scope": "Makes the matching per-game bundle process a foreground application in the Wine loader (bin/wine from tools/wine/wine.c in Wine 11.23, and loader/main.c), before ntdll and winemac.drv load, so its Dock tile appears at game-process start.",
       "source": {
         "project": "Vintner",
         "origin": "Vintner loader-level early Dock tile",

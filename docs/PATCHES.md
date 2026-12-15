@@ -113,7 +113,7 @@ patches target the WineHQ 11.23 source tree.
 | `0020-winemac-launch-bounce.diff` | Vintner | Publish the per-game bundle Dock tile when the matching game process creates its Cocoa app, keep a critical attention bounce running until a visible Wine window appears, and bring that window forward. Applies after `0017` and `0021`. |
 | `0021-winemac-ime-fallback.diff` | Vintner | When an application never reports a composition rectangle, anchor the macOS candidate window to the focused Wine window instead of the screen origin. |
 | `0022-winecoreaudio-default-output-poll.diff` | Vintner | Poll the default output device as a fallback for CoreAudio listener notifications, so a display reconnect retargets running shared-mode streams even when the listener is missed. |
-| `0023-loader-early-dock-tile.diff` | Vintner | Turn the matching game process into a foreground application in the Wine loader, before `ntdll` and `winemac.drv` load, so the Dock tile appears at game-process start. |
+| `0023-loader-early-dock-tile.diff` | Vintner | Turn the matching game process into a foreground application in the Wine loader (`bin/wine`, built from `tools/wine/wine.c` in Wine 11.23), before `ntdll` and `winemac.drv` load, so the Dock tile appears at game-process start. |
 
 The base patches are installed in sequence after `0900` so they cannot collide
 with the numbered CrossOver patches already in the Gcenx Portfile. The `0014` port keeps
@@ -150,7 +150,9 @@ only promotes the process whose Windows image path matches
 is available, stops it when a Wine window becomes visible, and activates the
 process at that point. `0023` makes the same process a foreground application
 in the Wine loader before `ntdll` or `winemac.drv` load, so the tile appears
-at game-process start rather than when the first window is created. The early
+at game-process start rather than when the first window is created. Wine 11.23
+installs `bin/wine` from `tools/wine/wine.c`, so `0023` patches that launcher
+(and keeps the in-tree `loader/main.c` behavior for build-tree runs). The early
 loader writes the shared `WHISKY_DOCK_CLAIM` file and marks the process with
 `WHISKY_DOCK_EARLY_OWNER` so `0020` takes over the same tile without creating a
 second one. `0022` is a polling fallback for `0016`; it leaves an

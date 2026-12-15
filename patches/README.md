@@ -39,7 +39,7 @@ integration:
 | `base/0020-winemac-launch-bounce.diff` | Vintner | Publishes the per-game bundle tile when the matching game process starts and bounces it until a visible Wine window appears. |
 | `base/0021-winemac-ime-fallback.diff` | Vintner | Falls back to the focused window for the IME candidate rectangle when the app reports none. |
 | `base/0022-winecoreaudio-default-output-poll.diff` | Vintner | Polls the default output device as a fallback for CoreAudio notifications. |
-| `base/0023-loader-early-dock-tile.diff` | Vintner | Makes the matching game process a foreground application in the Wine loader, so the Dock tile appears at process start. |
+| `base/0023-loader-early-dock-tile.diff` | Vintner | Makes the matching game process a foreground application in the Wine loader (`bin/wine`, built from `tools/wine/wine.c` in Wine 11.23), so the Dock tile appears at process start. |
 
 The upstream `0014` targets an older Wine/CrossOver tree. Its helper
 `macdrv_client_surface_create()` no longer exists in Wine 11.23, and the
@@ -54,9 +54,10 @@ DXMT ABI sizes fixed with compile-time assertions. `0015` carries the
 icons. Launchers that want early Dock feedback set `WHISKY_DOCK_BOUNCE=1`,
 `WHISKY_DOCK_GAME=<game.exe>`, and optionally
 `WHISKY_DOCK_CLAIM=<unique-file>`; they can then stop launching a separate
-beacon app. `0023` publishes the tile in the loader even before `winemac.drv`
-loads, and `0020` takes over the same tile and bounces it until a window is
-visible.
+beacon app. `0023` patches the installed `bin/wine` loader (`tools/wine/wine.c`
+in Wine 11.23, plus the in-tree `loader/main.c`) to publish the tile even before
+`winemac.drv` loads, and `0020` takes over the same tile and bounces it until a
+window is visible.
 
 `prepare-overlay.sh` installs the base patches as `0900`–`0908` so they cannot
 collide with the numbered CrossOver patches that already exist in the Gcenx
@@ -102,5 +103,5 @@ aed54382a27e4e5267c56fdbb59b0079fcdadf8c944aa9dc9ae7291e7be3b6d7  base/0017-wine
 c74672e59a515132a6c6f821996336d4c519c4eb04a9e5bbd8f00cc62d3338e8  base/0020-winemac-launch-bounce.diff
 791ed6705d622d1989f900d16ea38b4e1051cbded48561b08ac3f8f745ed3451  base/0021-winemac-ime-fallback.diff
 47fab07973ec399eaece22a6258ba99fb1d82bfdf48ce7a89813d0c312e41a12  base/0022-winecoreaudio-default-output-poll.diff
-ddd787ed7538b3faa1e52eb8cc6b5a9af8363302703366fed648a095bdb438d5  base/0023-loader-early-dock-tile.diff
+723964dd293b3db68e5bd8d1d6c292bca49e2c656e4088ffb270ef9072393a6e  base/0023-loader-early-dock-tile.diff
 ```
