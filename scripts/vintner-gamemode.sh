@@ -135,7 +135,7 @@ LOADER_VALUE="$(stat -f '%m:%z' "$LOADER" 2>/dev/null || true)"
 ROOT_ID="$(printf '%s' "$ROOT" | shasum -a 256 | awk '{print $1}' | cut -c1-16)"
 BUNDLE_ID="com.github.git8e.whisky-yaagl.gamemode.$SAFE_KEY.$ROOT_ID"
 STAMP_VALUE="$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-    "2" "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" "$BUNDLE_ID" "$ROOT" \
+    "3" "$NAME" "$KEY" "$GAME_MODE" "$ICON_VALUE" "$LOADER_VALUE" "$APP" "$BUNDLE_ID" "$ROOT" \
     | shasum -a 256 | awk '{print $1}')"
 
 if [ -x "$MACOS/wine" ] && [ -f "$CONTENTS/Info.plist" ] \
@@ -160,19 +160,22 @@ while IFS= read -r -d '' entry; do
     fi
 done < <(find "$UNIX_DIR" -maxdepth 1 \( -type f -o -type l \) -print0)
 
+# The bundle is nested at GameMode/<key>/<name>.app, three directories below
+# the runtime root.  All relative links must climb out of Contents/MacOS,
+# Contents, the .app, the key directory and GameMode to reach $ROOT.
 ln -sfn . "$MACOS/x86_64-unix"
-ln -sfn ../../../../lib/wine/x86_64-windows "$MACOS/x86_64-windows"
+ln -sfn ../../../../../lib/wine/x86_64-windows "$MACOS/x86_64-windows"
 if [ -d "$WIN32_DIR" ]; then
-    ln -sfn ../../../../lib/wine/i386-windows "$MACOS/i386-windows"
+    ln -sfn ../../../../../lib/wine/i386-windows "$MACOS/i386-windows"
 fi
 
 # These links cover Wine's bin/lib/share lookups from the loader location.
-ln -sfn ../../../lib "$CONTENTS/lib"
-ln -sfn ../../../bin "$CONTENTS/bin"
-ln -sfn ../../../share "$CONTENTS/share"
-ln -sfn ../../bin "$APP/bin"
-ln -sfn ../../lib "$APP/lib"
-ln -sfn ../../share "$APP/share"
+ln -sfn ../../../../lib "$CONTENTS/lib"
+ln -sfn ../../../../bin "$CONTENTS/bin"
+ln -sfn ../../../../share "$CONTENTS/share"
+ln -sfn ../../../bin "$APP/bin"
+ln -sfn ../../../lib "$APP/lib"
+ln -sfn ../../../share "$APP/share"
 
 # The unix modules carry an rpath of @loader_path/../../.  From Contents/MacOS
 # that is the .app root, so the runtime dylibs (FreeType and its dependencies,
@@ -180,7 +183,7 @@ ln -sfn ../../share "$APP/share"
 for entry in "$ROOT"/lib/*; do
     base="$(basename "$entry")"
     [ "$base" = "wine" ] && continue
-    ln -sfn "../../lib/$base" "$APP/$base"
+    ln -sfn "../../../lib/$base" "$APP/$base"
 done
 
 if [ -n "$ICON" ] && [ -f "$ICON" ]; then

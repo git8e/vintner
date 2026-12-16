@@ -116,6 +116,38 @@ else
   echo "ok: native audio-follow and Dock icon patches compiled in"
 fi
 
+echo "== Game Mode bundle"
+GM_FAKE="$OUT/.verify-gamemode"
+rm -rf "$GM_FAKE"
+mkdir -p \
+  "$GM_FAKE/bin" \
+  "$GM_FAKE/lib/wine/x86_64-unix" \
+  "$GM_FAKE/lib/wine/x86_64-windows" \
+  "$GM_FAKE/lib/wine/i386-windows" \
+  "$GM_FAKE/share/wine/nls"
+printf '#!/bin/sh\nexit 0\n' > "$GM_FAKE/lib/wine/x86_64-unix/wine"
+chmod +x "$GM_FAKE/lib/wine/x86_64-unix/wine"
+touch "$GM_FAKE/bin/helper" "$GM_FAKE/lib/libtest.dylib" \
+  "$GM_FAKE/lib/wine/x86_64-windows/winemetal.dll" \
+  "$GM_FAKE/share/wine/nls/normnfc.nls"
+GM_LOADER="$("$WINE/bin/vintner-gamemode" \
+  --exe 'C:\Game.exe' --name TestGame --key verifykey --root "$GM_FAKE")" \
+  || fail "vintner-gamemode failed"
+GM_APP="$GM_FAKE/GameMode/verifykey/TestGame.app"
+[ "$GM_LOADER" = "$GM_APP/Contents/MacOS/wine" ] \
+  || fail "vintner-gamemode returned unexpected loader: $GM_LOADER"
+[ -x "$GM_LOADER" ] || fail "Game Mode bundle loader is not executable"
+[ -f "$GM_APP/Contents/MacOS/../../share/wine/nls/normnfc.nls" ] \
+  || fail "Game Mode bundle loader-relative share lookup is broken"
+[ -f "$GM_APP/Contents/MacOS/../../lib/libtest.dylib" ] \
+  || fail "Game Mode bundle loader-relative lib lookup is broken"
+[ -f "$GM_APP/Contents/MacOS/x86_64-windows/winemetal.dll" ] \
+  || fail "Game Mode bundle x86_64-windows lookup is broken"
+[ -f "$GM_APP/Contents/bin/helper" ] || fail "Game Mode bundle Contents/bin lookup is broken"
+[ -f "$GM_APP/lib/libtest.dylib" ] || fail "Game Mode bundle app-root lib lookup is broken"
+rm -rf "$GM_FAKE"
+echo "ok: Game Mode bundle relative links resolve from the nested layout"
+
 echo "== winemetal module"
 [ -f "$WINE/lib/wine/x86_64-windows/winemetal.dll" ] || fail "winemetal.dll missing (0015 patch not applied?)"
 
