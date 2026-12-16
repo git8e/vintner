@@ -83,7 +83,7 @@ permissions:
 
 env:
   PACKAGE_VERSION: '5'
-  STAGE_VERSION: '2'
+  STAGE_VERSION: '3'
   MACPORTS_VERSION: '2.12.7'
   OVERLAY_REPO: 'https://github.com/Gcenx/macports-wine.git'
 
@@ -195,7 +195,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /opt/local
-          key: macports-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ env.GSTREAMER }}-v1
+          key: macports-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ env.GSTREAMER }}-v2
           restore-keys: |
             macports-${{ runner.os }}-${{ steps.osver.outputs.major }}-${{ env.GSTREAMER }}-
 
