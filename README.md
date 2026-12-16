@@ -48,8 +48,9 @@ exports, always-on native audio-follow, IME caret handling with a bottom-center
 fallback, native Dock icon/startup handling, per-game bundle launch bounce, and a
 default-output poll fallback). It contains no anti-cheat, msync or game-specific
 patches, but it is not an unmodified upstream build: the recipe and those base
-patches are required for the runtime. The published `r9` runtime includes all of
-them; `r8`, `r7` and `r6` remain available for bottles that already use them.
+patches are required for the runtime. The published `r10` runtime includes all of
+them; `r9`, `r8`, `r7` and `r6` remain available for bottles that already use them.
+`r10` fixes the nested Game Mode bundle links that caused `r9` to exit with status 11.
 The retired `r2`/`r3` entries are no longer part of the download catalog. The
 per-game bundle is created at launch by `bin/vintner-gamemode`; the loader
 publishes its Dock tile at game-process start, and `winemac.drv` bounces it at
