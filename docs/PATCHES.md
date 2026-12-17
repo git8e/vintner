@@ -165,15 +165,22 @@ already-correct stream alone and exits with the Wine process.
 
 `0024` gives the application control of the native title bar the same way
 Windows does: `WM_NCCALCSIZE` is delivered when a window is first shown even
-with `SWP_NOSIZE`, and the final client rectangle decides whether the Cocoa
-window keeps its title bar. If the client covers the title bar area, the
-Cocoa title bar and its buttons are suppressed while the window's shadow,
-resize, and non-activating behavior remain intact. There is no Wine or
-Whisky title bar setting and no detection by process name, title, or class.
-The behavior is included in `wine-11.23-devel-dxmt-0.81-r11`; a runtime test
-confirmed that `ShowWindow(SW_SHOWNORMAL)` delivers `WM_NCCALCSIZE` and that
-the resulting Cocoa window covers the full window rectangle without a title
-bar.
+with `SWP_NOSIZE`, and the final client rectangle decides both the Cocoa title
+bar and the Cocoa window frame. If the client covers the title bar area, the
+Cocoa title bar and its buttons are suppressed while shadow, resize, and
+non-activating behavior remain intact. Uncovered non-client borders are not
+pulled into the Cocoa content area, so hiding the title bar does not leave a
+border around the client. There is no Wine or Whisky title bar setting and no
+detection by process name, title, or class.
+
+The behavior is included in `wine-11.23-devel-dxmt-0.81-r12`. Local runtime
+tests on r12 confirmed that a custom-titlebar window (Windows window
+`100,100,600,500`, final client `104,100..596,496`) gets a Cocoa frame of
+exactly `492x396 @ (104,100)` with all client pixels painted, a normal titled
+window keeps its `492x394 @ (104,102)` Cocoa frame with native title bar, a
+full-client window stays `500x400 @ (100,100)`, and an isolated HoYoPlay
+window's Cocoa frame matches its `1280x720` client rect at `(1280,661)` with
+no uncovered border. Manual visual checks remain separate.
 
 ## DXMT source patch
 
