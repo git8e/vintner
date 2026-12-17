@@ -166,8 +166,8 @@
       "status": "active",
       "validation": [
         "applies-cleanly-wine-11.23",
-        "pending-runtime-build",
-        "pending-runtime-titlebar-test"
+        "compiles-wine-11.23-x86_64",
+        "runtime-titlebar-control-wine-11.23-x86_64"
       ]
     },
     {

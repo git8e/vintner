@@ -170,6 +170,10 @@ window keeps its title bar. If the client covers the title bar area, the
 Cocoa title bar and its buttons are suppressed while the window's shadow,
 resize, and non-activating behavior remain intact. There is no Wine or
 Whisky title bar setting and no detection by process name, title, or class.
+The behavior is included in `wine-11.23-devel-dxmt-0.81-r11`; a runtime test
+confirmed that `ShowWindow(SW_SHOWNORMAL)` delivers `WM_NCCALCSIZE` and that
+the resulting Cocoa window covers the full window rectangle without a title
+bar.
 
 ## DXMT source patch
 
