@@ -1,12 +1,29 @@
 # Let the application control the native title bar through the final
 # WM_NCCALCSIZE client rect, like Windows.  Deliver WM_NCCALCSIZE when a
 # window is first shown (even with SWP_NOSIZE, where Wine previously
-# skipped it and left the default caption in place), and when the client
-# covers the whole window suppress only the Cocoa title bar/buttons while
-# preserving shadow, resize, and non-activating behavior.  No policy
-# switch and no per-application detection.
+# skipped it and left the default caption in place), let the final client
+# rect decide the Cocoa title bar without pulling non-client borders the
+# application doesn't cover into the Cocoa content area, and when the client
+# covers the title bar area suppress only the Cocoa title bar/buttons while
+# preserving shadow, resize, and non-activating behavior.  No policy switch
+# and no per-application detection.
 --- a/dlls/win32u/window.c
 +++ b/dlls/win32u/window.c
+@@ -2174,10 +2174,10 @@
+     if (visible_rect.top >= visible_rect.bottom) visible_rect.bottom = visible_rect.top + 1;
+     if (visible_rect.left >= visible_rect.right) visible_rect.right = visible_rect.left + 1;
+ 
+-    /* if client rect extends into non-visible area, use the full window rect */
+-    if (rects->client.top < visible_rect.top || rects->client.left < visible_rect.left ||
+-        rects->client.bottom > visible_rect.bottom || rects->client.right > visible_rect.right)
+-        visible_rect = rects->window;
++    /* If the client rect extends into the non-visible area, include the
++     * client rect without expanding to non-client borders the application
++     * does not cover. */
++    union_rect( &visible_rect, &visible_rect, &rects->client );
+ 
+     TRACE( "hwnd %p, rects %s, style %#x, ex_style %#x -> visible_rect %s\n", hwnd,
+            debugstr_window_rects( rects ), style, ex_style, wine_dbgstr_rect( &visible_rect ) );
 @@ -3875,8 +3875,10 @@
  {
      UINT wvr_flags = 0;
@@ -22,7 +39,7 @@
          WINDOWPOS winposCopy;
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -83,12 +83,32 @@
+@@ -83,12 +83,35 @@
   */
  static struct macdrv_window_features get_cocoa_window_features(struct macdrv_win_data *data, DWORD style, DWORD ex_style)
  {
@@ -40,20 +57,23 @@
 -    return get_window_features_for_style(style, ex_style, data->shaped);
 +            memset(&wf, 0, sizeof(wf));
 +            wf.prevents_app_activation = prevents_app_activation;
-+        }
-+        else
-+        {
-+            /* The final client rect covers the whole window, as set by the
-+             * application's WM_NCCALCSIZE handler.  Suppress the native title
-+             * bar and its buttons, but keep the window's shadow, resize and
-+             * activation behavior. */
-+            wf.title_bar = FALSE;
-+            wf.close_button = FALSE;
-+            wf.minimize_button = FALSE;
-+            wf.maximize_button = FALSE;
-+            wf.utility = FALSE;
++            return wf;
 +        }
 +    }
++    else if (!wf.title_bar || data->rects.client.top > data->rects.window.top)
++    {
++        return wf;
++    }
++
++    /* The final client rect covers the title bar area, as set by the
++     * application's WM_NCCALCSIZE handler.  Suppress the native title bar and
++     * its buttons, but keep the window's shadow, resize and activation
++     * behavior. */
++    wf.title_bar = FALSE;
++    wf.close_button = FALSE;
++    wf.minimize_button = FALSE;
++    wf.maximize_button = FALSE;
++    wf.utility = FALSE;
 +
 +    return wf;
  }
