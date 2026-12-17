@@ -3,14 +3,14 @@
 Vintner applies patches in three layers:
 
 1. the upstream Gcenx MacPorts recipe and its own patches;
-2. the five required base patches: `0900`/`0901` for DXMT, `0902` for native
-   audio-follow, `0903` for native Dock icons and startup feedback, and `0904`
-   for macOS IME candidate-window placement;
+2. the required base patches (`0900`-`0909`): DXMT integration, native
+   audio-follow, native Dock icons and launch feedback, macOS IME handling,
+   and application-controlled title bars;
 3. optional patch groups selected at build time.
 
 The base build (empty `PATCH_EXTRAS`) contains layers 1 and 2 only. It does not
 contain anti-cheat, msync or program-specific code. It is not an unmodified
-upstream build: the Gcenx recipe and the five base patches remain, because the
+upstream build: the Gcenx recipe and the base patches remain, because the
 runtime cannot be built or provide its native macOS integration without them.
 The optional groups exist
 only for the WineHQ 11.23 `devel` tree; requesting one for `staging`, `stable`
@@ -114,6 +114,7 @@ patches target the WineHQ 11.23 source tree.
 | `0021-winemac-ime-fallback.diff` | Vintner | When an application never reports a composition rectangle, anchor the macOS candidate window near the bottom center (~5/6 height) of the focused Wine window instead of the screen origin. |
 | `0022-winecoreaudio-default-output-poll.diff` | Vintner | Poll the default output device as an always-on fallback for CoreAudio listener notifications, so a display reconnect retargets running shared-mode streams even when the listener is missed. |
 | `0023-loader-early-dock-tile.diff` | Vintner | Turn the matching game process into a foreground application in the Wine loader (`bin/wine`, built from `tools/wine/wine.c` in Wine 11.23), before `ntdll` and `winemac.drv` load, so the Dock tile appears at game-process start. |
+| `0024-winemac-program-controlled-titlebar.diff` | Vintner | Send `WM_NCCALCSIZE` when a window is shown and use the final client rect to decide the Cocoa title bar. Applications that cover the title bar area get a borderless title bar while shadow, resize, and non-activating behavior are preserved. There is no policy switch and no per-application detection. |
 
 The base patches are installed in sequence after `0900` so they cannot collide
 with the numbered CrossOver patches already in the Gcenx Portfile. The `0014` port keeps
@@ -161,6 +162,14 @@ loader writes the shared `WHISKY_DOCK_CLAIM` file and marks the process with
 `WHISKY_DOCK_EARLY_OWNER` so `0020` takes over the same tile without creating a
 second one. `0022` is a polling fallback for `0016`; it leaves an
 already-correct stream alone and exits with the Wine process.
+
+`0024` gives the application control of the native title bar the same way
+Windows does: `WM_NCCALCSIZE` is delivered when a window is first shown even
+with `SWP_NOSIZE`, and the final client rectangle decides whether the Cocoa
+window keeps its title bar. If the client covers the title bar area, the
+Cocoa title bar and its buttons are suppressed while the window's shadow,
+resize, and non-activating behavior remain intact. There is no Wine or
+Whisky title bar setting and no detection by process name, title, or class.
 
 ## DXMT source patch
 

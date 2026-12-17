@@ -80,6 +80,8 @@ cp "$PATCH_ROOT/base/0022-winecoreaudio-default-output-poll.diff" \
   "$FILES_DIR/0907-winecoreaudio-default-output-poll.diff"
 cp "$PATCH_ROOT/base/0023-loader-early-dock-tile.diff" \
   "$FILES_DIR/0908-loader-early-dock-tile.diff"
+cp "$PATCH_ROOT/base/0024-winemac-program-controlled-titlebar.diff" \
+  "$FILES_DIR/0909-winemac-program-controlled-titlebar.diff"
 
 EXTRA_NAMES=""
 if [ -n "$PATCH_EXTRAS" ]; then
@@ -133,7 +135,8 @@ for line in lines:
         out.append(indent + "0905-winemac-ime-fallback.diff \\")
         out.append(indent + "0906-winemac-launch-bounce.diff \\")
         out.append(indent + "0907-winecoreaudio-default-output-poll.diff \\")
-        out.append(indent + "0908-loader-early-dock-tile.diff")
+        out.append(indent + "0908-loader-early-dock-tile.diff \\")
+        out.append(indent + "0909-winemac-program-controlled-titlebar.diff")
         inserted = True
     else:
         out.append(line)
@@ -156,11 +159,11 @@ with open(path, encoding="utf-8") as fp:
     lines = fp.read().splitlines()
 
 index = next(
-    (i for i, line in enumerate(lines) if "0908-loader-early-dock-tile.diff" in line),
+    (i for i, line in enumerate(lines) if "0909-winemac-program-controlled-titlebar.diff" in line),
     None,
 )
 if index is None:
-    sys.exit("0908 patch anchor not found")
+    sys.exit("0909 patch anchor not found")
 
 anchor = lines[index]
 indent = anchor[: len(anchor) - len(anchor.lstrip())]

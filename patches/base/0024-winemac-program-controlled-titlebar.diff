@@ -1,0 +1,76 @@
+# Let the application control the native title bar through the final
+# WM_NCCALCSIZE client rect, like Windows.  Deliver WM_NCCALCSIZE when a
+# window is first shown (even with SWP_NOSIZE, where Wine previously
+# skipped it and left the default caption in place), and when the client
+# covers the whole window suppress only the Cocoa title bar/buttons while
+# preserving shadow, resize, and non-activating behavior.  No policy
+# switch and no per-application detection.
+--- a/dlls/win32u/window.c
++++ b/dlls/win32u/window.c
+@@ -3875,8 +3875,10 @@
+ {
+     UINT wvr_flags = 0;
+ 
+-    /* Send WM_NCCALCSIZE message to get new client area */
+-    if ((winpos->flags & (SWP_FRAMECHANGED | SWP_NOSIZE)) != SWP_NOSIZE)
++    /* Send WM_NCCALCSIZE message to get new client area.  A window being
++     * shown also needs its final client rect so applications can define a
++     * custom non-client area before the first frame is presented. */
++    if ((winpos->flags & (SWP_FRAMECHANGED | SWP_NOSIZE | SWP_SHOWWINDOW)) != SWP_NOSIZE)
+     {
+         NCCALCSIZE_PARAMS params;
+         WINDOWPOS winposCopy;
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -83,12 +83,32 @@
+  */
+ static struct macdrv_window_features get_cocoa_window_features(struct macdrv_win_data *data, DWORD style, DWORD ex_style)
+ {
+-    struct macdrv_window_features wf = {0};
++    struct macdrv_window_features wf = get_window_features_for_style(style, ex_style, data->shaped);
+ 
+-    if (ex_style & WS_EX_NOACTIVATE) wf.prevents_app_activation = TRUE;
+-    if (EqualRect(&data->rects.window, &data->rects.visible)) return wf;
++    if (EqualRect(&data->rects.window, &data->rects.visible))
++    {
++        if (!wf.title_bar)
++        {
++            BOOL prevents_app_activation = wf.prevents_app_activation;
+ 
+-    return get_window_features_for_style(style, ex_style, data->shaped);
++            memset(&wf, 0, sizeof(wf));
++            wf.prevents_app_activation = prevents_app_activation;
++        }
++        else
++        {
++            /* The final client rect covers the whole window, as set by the
++             * application's WM_NCCALCSIZE handler.  Suppress the native title
++             * bar and its buttons, but keep the window's shadow, resize and
++             * activation behavior. */
++            wf.title_bar = FALSE;
++            wf.close_button = FALSE;
++            wf.minimize_button = FALSE;
++            wf.maximize_button = FALSE;
++            wf.utility = FALSE;
++        }
++    }
++
++    return wf;
+ }
+ 
+ 
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -75,11 +75,11 @@
+         style_mask = NSWindowStyleMaskTitled;
+         if (wf->close_button) style_mask |= NSWindowStyleMaskClosable;
+         if (wf->minimize_button) style_mask |= NSWindowStyleMaskMiniaturizable;
+-        if (wf->resizable || wf->maximize_button) style_mask |= NSWindowStyleMaskResizable;
+         if (wf->utility) style_mask |= NSWindowStyleMaskUtilityWindow;
+     }
+     else style_mask = NSWindowStyleMaskBorderless;
+ 
++    if (wf->resizable || wf->maximize_button) style_mask |= NSWindowStyleMaskResizable;
+     if (wf->prevents_app_activation) style_mask |= NSWindowStyleMaskNonactivatingPanel;
+ 
+     return style_mask;

@@ -154,6 +154,23 @@
       ]
     },
     {
+      "file": "base/0024-winemac-program-controlled-titlebar.diff",
+      "group": "base",
+      "program": null,
+      "scope": "Sends WM_NCCALCSIZE when a window is shown and makes the final client rect authoritative for the Cocoa title bar: applications that cover the title bar area get a borderless title bar while shadow, resize, and non-activating behavior are preserved. No policy switch or per-application detection.",
+      "source": {
+        "project": "Vintner",
+        "origin": "Vintner application-controlled winemac title bar",
+        "license": "LGPL-2.1-or-later"
+      },
+      "status": "active",
+      "validation": [
+        "applies-cleanly-wine-11.23",
+        "pending-runtime-build",
+        "pending-runtime-titlebar-test"
+      ]
+    },
+    {
       "file": "dxmt/0001-fps-unlock.diff",
       "group": "dxmt",
       "program": null,
